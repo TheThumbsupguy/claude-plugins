@@ -27,6 +27,8 @@ The stop-and-ask lines in `clean-up.md` and the peer wait in `heavy-jobs.md` (bo
 
 A scope too vague to build from is not a recommendation to take: put the question to the owner.
 
+**Not in a cloud session.** When `CLAUDE_CODE_REMOTE=true`, stop before step 2 and say cloud runs are not supported.
+
 ## Repo settings
 
 Three files, all optional, each holding only what differs from the defaults, as `Key: value` lines in the format and with the keys listed in `settings.md` beside this file. A file still written another way (a table, prose) is read for what it says:
@@ -71,7 +73,7 @@ What the files say wins over this file, step by step. On machine limits (caps, p
 | 6b | **Code tour** | None. When the repo file switches it on: read `code-tour.md` | The owner said `tour done` or `skip tour` before the PR, or no code path (skipped) |
 | 7 | **PR**, then CI | From the worktree: `git push -u origin <branch>` (refused — auth, a hook: stop and report; `--no-verify` only where a repo file says so), then `gh pr create --base <default>` (`--draft` where the repo file says), a conventional-commit title, and the body below (see PR body), read back with `gh pr view <PR> --json body`. A draft: `gh pr ready <PR>` once the body is right (a repo file may say later). Then CI, as in Reading CI below | PR open with the PR body lines, CI green |
 | 8 | **Merge** | Straight after step 7. First read the mode, fences and step 5's lines back from the PR body (a missing step 5 line, including one for a type the repo file names, or `none named` for such a type: back to step 5; each `not this change` re-checked against `gh pr diff <PR> --name-only`, and a path that now reaches that type, or a fenced type without that person's word: back to step 5; `after PR open`: run step 5 now; with step 6b on, a missing `Code tour:` line: back to step 6b): the stricter of that and what you hold wins, and no mode line reads as `ask`. `ask`, or a fence on the merge: wait for the person it names. A fence on an earlier step waits there, not here. Merge with `gh pr merge <PR> -R <owner>/<repo> --<method>`, which touches no local checkout; the method is the one the repo allows (`gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`), `--squash` when several, and gh refuses without one when not interactive. A session that entered with `EnterWorktree` stays in the worktree: step 9 removes it. `--admin` only as `admin-merge.md` allows | `gh pr view <PR> --json state` reads `MERGED` |
-| 9 | **Clean up** | All of `clean-up.md`, in order, as soon as the PR is merged | Its final check prints nothing |
+| 9 | **Clean up** | All of `clean-up.md`, in order, as soon as the PR is merged | Its final check reads clean, as `clean-up.md` defines it |
 
 **Progress.** At the start of a run, put the flow's steps in the native task list (`update_plan` in Desktop; the CLI's task tools): 1–9, plus 1b and 6b when the repo file switches them on. Advance it as each step is done. The turn that ends the run, at the merge or at a stop, closes with the native wrap-up (`wrap_up` in Desktop): the final report in its recap, a stop's question in its ask. No native list or wrap-up (a headless run, a subagent): the same, as lines in chat.
 
