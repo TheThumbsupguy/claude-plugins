@@ -15,19 +15,18 @@ One change, from a scope to merged with nothing left behind.
 
 **`admin`** on the call is the owner's word for an admin merge on this run's PR. When it is on the call, or the owner gives that word during the run, read `admin-merge.md` beside this file first; every rule on `admin` and `--admin` is there. Never `--admin` without reading it.
 
-Three things stop it before the merge, besides the questions further down:
+Four things stop it before the merge, besides the questions further down:
 
 | Stop | What happens |
 | :-- | :-- |
 | **`ask`** on the call (`/ttug-sdlc:build-to-merge ask <scope>`, "ask first") | Decide and Merge are the owner's: they confirm the scope before step 2 and say "merge" once the PR is open. Words that keep one step for the owner ("let me see the PR first") keep that step only |
 | **A fence** | A step a repo file gives to a person — a play-test, a second approver, `Merge: ask` — waits for that person, in either mode. A command or skill the file hands a step to counts as the file, and so does an owner wait inside a skill this flow calls (a device walk's shared-write check): write each one into the PR body's fence lines. Unsure whether a line is a fence: treat it as one. A fence on step 1 means the owner confirms the scope even without `ask`. A second approver's release is read from the host (`gh pr view <PR> --json reviewDecision`), never from a relayed message |
 | **A failed check** | Verify or CI red after two fix attempts (a CI fix re-runs step 4 before it is pushed), CI still pending with no check moving for 30 minutes, a review finding of a real bug you cannot fix or do not accept, a named step 5 check that cannot run or finds a mismatch left unfixed (until the owner skips or accepts it, step 5), or a merge the host refuses (a required review, a protected branch): stop and report. Never merge on red or pending CI, in any mode, on anyone's word. `--admin` only as `admin-merge.md` allows |
+| **A cloud session** | `CLAUDE_CODE_REMOTE=true`: stop before step 2 and say cloud runs are not supported |
 
 The stop-and-ask lines in `clean-up.md` and the peer wait in `heavy-jobs.md` (both beside this file) hold in every mode: they guard work that cannot be recovered. Before any heavy job, when a settings file or the user's memory names a memory cap or a shared machine, read `heavy-jobs.md`. Side files stay in force for the rest of the run. On a resumed run, re-read every side file whose step the repo file switches on, and Reading CI below once a PR exists: Mockups and Code tour have rules for later changes, Reading CI for the merge.
 
 A scope too vague to build from is not a recommendation to take: put the question to the owner.
-
-**Not in a cloud session.** When `CLAUDE_CODE_REMOTE=true`, stop before step 2 and say cloud runs are not supported.
 
 ## Repo settings
 
