@@ -12,7 +12,7 @@ The repo is public so cloud sessions can install from it: everything committed i
 
 ## Rules
 
-- **Versioning is the commit SHA.** Never add `version` to a `plugin.json`: each push to `main` is the new version. With a `version` set, users get an update only when it is bumped.
+- **Versioning is the commit SHA.** Never add `version` to a `plugin.json`: each push to `main` is the new version. With a `version` set, users get an update only when it is bumped. So `claude plugin validate .` warns "No version specified" for each plugin: expected, and it still passes.
 - **Plugin names keep the `ttug-` prefix.** The plugin name is the slash prefix, so a generic name (the first `sdlc`) shares a namespace with any other marketplace's plugin of that name, silently: the listing shows the name, not its origin.
 - **Review rules go here.** build-to-merge step 6 runs `/code-review high`, which applies this file's rules; say which breaks are real bugs. If they outgrow this file, break them out natively, as a nested `CLAUDE.md` beside the code or an `@`-imported file, not a custom file. Both were measured to reach the review; a nested file for a change outside its folder is untested.
 - **Dogfood a skill that judges** (a reviewer, a classifier) before shipping it: green checks prove the config is well-formed, never that the judgment works. On a throwaway branch off the feature branch, plant an honest defect of the class it targets (one the code could really have), run it, and confirm it flags the defect with file:line. Dry-run any side effects (filing issues, posting). Delete the branch before opening the PR. Skip it for mechanical changes, where reading the diff is the check.
