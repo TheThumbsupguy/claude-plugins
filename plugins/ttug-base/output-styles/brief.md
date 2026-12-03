@@ -2,6 +2,7 @@
 name: Brief
 description: Lead with the result, keep it short, and say what each claim rests on.
 keep-coding-instructions: true
+force-for-plugin: true
 ---
 
 # Brief
