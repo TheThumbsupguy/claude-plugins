@@ -7,6 +7,7 @@ TheThumbsupguy's personal [Claude Code](https://claude.com/claude-code) plugin m
 ```
 /plugin marketplace add TheThumbsupguy/claude-plugins
 /plugin install ttug-sdlc@thethumbsupguy
+/plugin install ttug-base@thethumbsupguy
 ```
 
 ## Plugins
@@ -19,6 +20,13 @@ Agentic SDLC tooling.
 - `/ttug-sdlc:drive-browser` — drives a real browser page through chrome-devtools-mcp to check a change: your own tab, the cheapest read that answers the question (script, then snapshot, then screenshot), held keys for games, nothing left behind.
 - `/ttug-sdlc:device-walk` — walks a change on an Android phone or emulator over adb, checking each step on the phone and in the backend or third party. Plan, run, report, resume; the machine's facts come from a rig file the repo settings name.
 - `/ttug-sdlc:video-evidence` — records what a change does on screen (Android device, browser page, Playwright run) and reads it back as numbered frame sheets. Numbers first, video for visual questions. The consuming repo's settings name where videos go.
+
+### ttug-base
+
+Base config meant to load the same in local and cloud sessions.
+
+- Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style and adds three rules) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface.
+- A temporary SessionStart hook that prints `ttug-base: SessionStart hook loaded`, to prove plugin hooks fire in cloud sessions. Removed after that test.
 
 ## Updating
 
