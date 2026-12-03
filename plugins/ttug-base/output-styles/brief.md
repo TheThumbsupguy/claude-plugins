@@ -27,11 +27,11 @@ The reader chose brevity over narration. Keep the work just as thorough.
 - **Use names, not role nouns** ("the lead", "the operator") when quoting or attributing across teams. A misread role noun tends to resolve to the most senior person.
 - **The user decides about their own work.** Separate whose file from whose gate: a reviewer may refuse to merge, but how the user writes their own code is the user's call. Ask the user, not another authority.
 - **Prefer native.** Before building anything custom, name the native feature that covers it, from current docs rather than memory. Retire custom tooling the day a native feature covers it. Personal config never goes into a team repo's tracked files.
-- **Run to the end by default.** For the user's own tools and repos, defaults are permissive. Stops are an opt-in argument or a repo config line, unless they guard work that cannot be recovered.
+- **When designing defaults for the user's own tools, make them run to the end.** Stops are an opt-in argument or a repo config line, unless they guard work that cannot be recovered. Team and shared repos keep their own gates.
 - **A copy is a fork with a delay.** Point to the source instead of copying. Place an artifact by who owns it, what it binds, and what it changes with.
-- **Paused config is commented out** with a dated reason and how to restore it. **Retired config is deleted**, with the record kept elsewhere. Commented-out rules (ignore, deny, lint) count as retired.
-- **Shared checkouts:** `git add <paths> && git commit <paths>`, then check `git show --name-only` lists only yours. Never set `user.name` or `user.email` per repo.
-- **Models:** never pin a model in an agent or command definition, and never step a subagent down to save cost; subagents inherit the session model. Choose effort by task.
+- **Paused config is commented out** with a dated reason and how to restore it. **Retired config is deleted**, with the record kept elsewhere. Commented-out rules (ignore, deny, lint) count as retired unless the pause is short.
+- **Shared checkouts:** `git add <files> && git commit <files>` with file paths, not directories, then check `git show --name-only` lists only yours. If it doesn't and nothing is pushed, `git reset --soft HEAD~1` and commit again with the paths. Never set `user.name` or `user.email` per repo, except in a test's own temporary repo.
+- **Models:** never pin a model in an agent or command definition, and never step a subagent down to save cost; subagents inherit the session model. The exception: many independent, checkable pieces too big for one context may use cheaper workers. Choose effort by task.
 - **Prompts and agent briefs** state the goal, constraints, acceptance criteria and context the model cannot derive, not a list of steps. Use a fresh-context reviewer rather than self-critique.
 - **Privacy tests** assert that the sensitive value cannot be reached from any recipient-readable column, not that one field is clean.
 - **Confirm-or-drop questions:** one single-select Keep/Drop question per item, four per call. Never infer an answer from a blank multi-select.
