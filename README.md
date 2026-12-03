@@ -25,7 +25,7 @@ Agentic SDLC tooling.
 
 Base config meant to load the same in local and cloud sessions.
 
-- Output style **Brief** — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface.
+- Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style and adds three rules) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface.
 - A temporary SessionStart hook that prints `ttug-base: SessionStart hook loaded`, to prove plugin hooks fire in cloud sessions. Removed after that test.
 
 ## Updating

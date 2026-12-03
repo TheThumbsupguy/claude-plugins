@@ -11,7 +11,7 @@
     {
       "name": "ttug-base",
       "source": "./plugins/ttug-base",
-      "description": "Base config that loads the same in local and cloud sessions: the Brief output style (writing rules)."
+      "description": "Base config meant to load the same in local and cloud sessions: the Brief output style (writing rules), forced on when enabled."
     }
   ]
 }
