@@ -1,0 +1,26 @@
+# claude-plugins
+
+TheThumbsupguy's Claude Code plugin marketplace (`thethumbsupguy`): `plugins/ttug-sdlc` and `plugins/ttug-base`, listed in `.claude-plugin/marketplace.json`. What each plugin does and how to install and update it: [README.md](README.md).
+
+## Project memory
+
+Durable facts about this repo (decisions, lessons, gotchas) go in this file or `docs/`, by PR, not in auto-memory: auto-memory stays on one machine and never reaches cloud sessions. Machine-local config goes in the gitignored `CLAUDE.local.md` and `.claude/settings.local.json`.
+
+## Public repo
+
+The repo is public so cloud sessions can install from it: everything committed is world-readable. Never commit people's names other than the owner's handle, Slack or Linear IDs, or details of other, private repos. History before 2026-11-20 was dropped when the repo went public, so older PR numbers do not resolve here.
+
+## Rules
+
+In review, these breaks are real bugs: anything the Public repo section forbids, a `version` in a `plugin.json`, a new plugin name without `ttug-`. Other breaks of this file are nits.
+
+- **Versioning is the commit SHA.** Never add `version` to a `plugin.json`: each push to `main` is the new version. With a `version` set, users get an update only when it is bumped. So `claude plugin validate .` warns "No version specified" for each plugin: expected, and it still passes.
+- **Plugin names keep the `ttug-` prefix.** The plugin name is the slash prefix, so a generic name (the first `sdlc`) shares a namespace with any other marketplace's plugin of that name, silently: the listing shows the name, not its origin.
+- **Review rules go here.** build-to-merge step 6 runs `/code-review high`, which applies this file's rules; say which breaks are real bugs. If they outgrow this file, break them out natively, as a nested `CLAUDE.md` beside the code or an `@`-imported file, not a custom file. Both were measured to reach the review; a nested file for a change outside its folder is untested.
+- **Dogfood a skill that judges** (a reviewer, a classifier) before shipping it: green checks prove the config is well-formed, never that the judgment works. On a throwaway branch off the feature branch, plant an honest defect of the class it targets (one the code could really have), run it, and confirm it flags the defect with file:line. Dry-run any side effects (filing issues, posting). Delete the branch before opening the PR. Skip it for mechanical changes, where reading the diff is the check.
+
+## Decisions
+
+- **Native over custom.** Where Claude Code has a native mechanism, use it and retire the custom one: review is `/code-review` (the `diff-review` skill and its agent are gone, and so is a `.claude/review-contracts.md` file); step 7 runs `gh pr create` itself (the `open-pr` skill is gone); `validate-before-merge` folded into step 5.
+- **Verify is the consuming repo's command** (the `Verify:` key in [`settings.md`](plugins/ttug-sdlc/skills/build-to-merge/settings.md)), not an agent or a gate script. No unattended-run scaffolding (leases, in-flight hooks).
+- **Open gap:** nothing reviews, play-tests or merges PRs by other authors, such as Dependabot. build-to-merge takes the owner's own changes.

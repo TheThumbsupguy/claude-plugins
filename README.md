@@ -10,6 +10,8 @@ TheThumbsupguy's personal [Claude Code](https://claude.com/claude-code) plugin m
 /plugin install ttug-base@thethumbsupguy
 ```
 
+For cloud sessions, add the marketplace and plugins at claude.ai/customize/plugins. Desktop ignores that synced copy, so also install at user scope locally.
+
 ## Plugins
 
 ### ttug-sdlc
@@ -26,7 +28,6 @@ Agentic SDLC tooling.
 Base config that loads the same in local and cloud sessions (cloud tested 2026-12-02: synced from claude.ai, a temporary SessionStart hook fired, Brief active; the hook was then removed).
 
 - Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface. Plus working rules (prove the mechanism first, check the source, prefer native, and others).
-- Install: add it at claude.ai/customize/plugins for cloud sessions. Desktop ignores that synced copy, so also install it at user scope locally.
 
 ## Updating
 
