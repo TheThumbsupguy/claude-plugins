@@ -8,7 +8,7 @@ Durable facts about this repo (decisions, lessons, gotchas) go in this file or `
 
 ## Public repo
 
-Treat this repo as public: cloud sessions install from it, so everything committed may be world-readable. Never commit people's names other than the owner's handle, Slack or Linear IDs, or details of other, private repos. History before 2026-11-20 was dropped when the repo went public, so older PR numbers do not resolve here.
+Treat everything committed here as world-readable: cloud sessions install from this repo. Never commit people's names other than the owner's handle, Slack or Linear IDs, or details of other, private repos. History before 2026-11-20 was dropped when the repo went public, so older PR numbers do not resolve here.
 
 ## Rules
 
