@@ -12,6 +12,8 @@ The repo is public so cloud sessions can install from it: everything committed i
 
 ## Rules
 
+In review, these breaks are real bugs: anything the Public repo section forbids, a `version` in a `plugin.json`, a new plugin name without `ttug-`. Other breaks of this file are nits.
+
 - **Versioning is the commit SHA.** Never add `version` to a `plugin.json`: each push to `main` is the new version. With a `version` set, users get an update only when it is bumped. So `claude plugin validate .` warns "No version specified" for each plugin: expected, and it still passes.
 - **Plugin names keep the `ttug-` prefix.** The plugin name is the slash prefix, so a generic name (the first `sdlc`) shares a namespace with any other marketplace's plugin of that name, silently: the listing shows the name, not its origin.
 - **Review rules go here.** build-to-merge step 6 runs `/code-review high`, which applies this file's rules; say which breaks are real bugs. If they outgrow this file, break them out natively, as a nested `CLAUDE.md` beside the code or an `@`-imported file, not a custom file. Both were measured to reach the review; a nested file for a change outside its folder is untested.
@@ -20,5 +22,5 @@ The repo is public so cloud sessions can install from it: everything committed i
 ## Decisions
 
 - **Native over custom.** Where Claude Code has a native mechanism, use it and retire the custom one: review is `/code-review` (the `diff-review` skill and its agent are gone, and so is a `.claude/review-contracts.md` file); step 7 runs `gh pr create` itself (the `open-pr` skill is gone); `validate-before-merge` folded into step 5.
-- **Verify is the consuming repo's command** (the `Verify:` key in `skills/build-to-merge/settings.md`), not an agent or a gate script. No unattended-run scaffolding (leases, in-flight hooks).
+- **Verify is the consuming repo's command** (the `Verify:` key in [`settings.md`](plugins/ttug-sdlc/skills/build-to-merge/settings.md)), not an agent or a gate script. No unattended-run scaffolding (leases, in-flight hooks).
 - **Open gap:** nothing reviews, play-tests or merges PRs by other authors, such as Dependabot. build-to-merge takes the owner's own changes.
