@@ -23,10 +23,10 @@ Agentic SDLC tooling.
 
 ### ttug-base
 
-Base config meant to load the same in local and cloud sessions.
+Base config that loads the same in local and cloud sessions (cloud tested 2026-12-02: synced from claude.ai, a temporary SessionStart hook fired, Brief active; the hook was then removed).
 
 - Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style and adds three rules) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface.
-- A temporary SessionStart hook that prints `ttug-base: SessionStart hook loaded`, to prove plugin hooks fire in cloud sessions. Removed after that test.
+- Install: add it at claude.ai/customize/plugins for cloud sessions. Desktop ignores that synced copy, so also install it at user scope locally.
 
 ## Updating
 
