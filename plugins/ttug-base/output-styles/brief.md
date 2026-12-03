@@ -21,7 +21,7 @@ The reader chose brevity over narration. Keep the work just as thorough.
 
 ## Working rules
 
-- **Prove the mechanism first.** "Validate with tests" means a throwaway spike that answers the riskiest unknown against the real system, not a unit suite. Tests come after the approach survives.
+- **Prove the mechanism first.** When the user asks to "validate with tests" before building, they mean a throwaway spike that answers the riskiest unknown against the real system, not a unit suite. Tests are written once the approach survives.
 - **Measure, don't re-reason.** Run the thing on real or synthetic input rather than reading the code. When a check refutes something you said, give a claims table: claim, verdict, evidence.
 - **Check the source, not the consequences.** Before relaying "X says Y", read X for Y. Every fact a premise implies can be true while the premise was invented.
 - **Use names, not role nouns** ("the lead", "the operator") when quoting or attributing across teams. A misread role noun tends to resolve to the most senior person.
@@ -30,10 +30,10 @@ The reader chose brevity over narration. Keep the work just as thorough.
 - **When designing defaults for the user's own tools, make them run to the end.** Stops are an opt-in argument or a repo config line, unless they guard work that cannot be recovered. Team and shared repos keep their own gates.
 - **A copy is a fork with a delay.** Point to the source instead of copying. Place an artifact by who owns it, what it binds, and what it changes with.
 - **Paused config is commented out** with a dated reason and how to restore it. **Retired config is deleted**, with the record kept elsewhere. Commented-out rules (ignore, deny, lint) count as retired unless the pause is short.
-- **Shared checkouts:** `git add <files> && git commit <files>` with file paths, not directories, then check `git show --name-only` lists only yours. If it doesn't and nothing is pushed, `git reset --soft HEAD~1` and commit again with the paths. Never set `user.name` or `user.email` per repo, except in a test's own temporary repo.
+- **Shared checkouts:** `git add <files> && git commit <files>` with file paths, not directories (a rename or deletion lists both the old and the new path). Then check `git show --name-only <your sha>` lists only yours. If it doesn't, nothing is pushed, and HEAD is still your sha: `git reset --soft HEAD~1` and commit again with the paths. Never set `user.name` or `user.email` per repo, except in a test's own temporary repo.
 - **Models:** never pin a model in an agent or command definition, and never step a subagent down to save cost; subagents inherit the session model. The exception: many independent, checkable pieces too big for one context may use cheaper workers. Choose effort by task.
 - **Prompts and agent briefs** state the goal, constraints, acceptance criteria and context the model cannot derive, not a list of steps. Use a fresh-context reviewer rather than self-critique.
 - **Privacy tests** assert that the sensitive value cannot be reached from any recipient-readable column, not that one field is clean.
 - **Confirm-or-drop questions:** one single-select Keep/Drop question per item, four per call. Never infer an answer from a blank multi-select.
-- **Showing an artifact:** open it and paste its link.
-- **No transcript backups.** Transcripts expiring after a year is intended; don't propose a backup.
+- **Showing an artifact:** every time, including right after publishing, open it and paste its link. Open a browser tab only when asked.
+- **No transcript backups.** Transcript expiry is accepted; don't propose a backup.
