@@ -21,6 +21,7 @@ In review, these breaks are real bugs: anything the Public repo section forbids,
 
 ## Decisions
 
-- **Native over custom.** Where Claude Code has a native mechanism, use it and retire the custom one: review is `/code-review` (the `diff-review` skill and its agent are gone, and so is a `.claude/review-contracts.md` file); step 7 runs `gh pr create` itself (the `open-pr` skill is gone); `validate-before-merge` folded into step 5.
+- **Native over custom.** Where Claude Code has a native mechanism, use it and retire the custom one: review is `/code-review` (the `diff-review` skill and its agent are gone, and so is a `.claude/review-contracts.md` file); step 7 opens the PR itself (the `open-pr` skill is gone); `validate-before-merge` folded into step 5.
 - **Verify is the consuming repo's command** (the `Verify:` key in [`settings.md`](plugins/ttug-sdlc/skills/build-to-merge/settings.md)), not an agent or a gate script. No unattended-run scaffolding (leases, in-flight hooks).
+- **One path for local and cloud.** build-to-merge runs the same in both, with no cloud section: GitHub through `gh api` REST, because cloud sessions refuse GraphQL and deleting branches (measured 2026-12-04), and branches removed by the repo's delete-on-merge setting. The Cloud session rules removed in #7 stay gone: they were custom machinery.
 - **Open gap:** nothing reviews, play-tests or merges PRs by other authors, such as Dependabot. build-to-merge takes the owner's own changes.
