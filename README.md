@@ -28,7 +28,7 @@ Agentic SDLC tooling.
 Base config that loads the same in local and cloud sessions (cloud tested 2026-12-02: synced from claude.ai, a temporary SessionStart hook fired, Brief active; the hook was then removed).
 
 - Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface. Plus working rules (prove the mechanism first, check the source, prefer native, and others).
-- `/ttug-base:read-session` — reads what another session did (prompt, each tool call, final report) with the native tool each side has: a cloud session through `RemoteTrigger`'s `get_run_log` from a local session or the built-in `claude-code-remote` tools from a cloud one, and a Desktop session through Desktop's session tools. Other pairs are untested.
+- `/ttug-base:read-session` — reads what another session did (prompt, each tool call, final report) with the native tool each side has: `RemoteTrigger`'s `get_run_log` from a local session, the built-in `claude-code-remote` tools from a cloud one, Desktop's session tools in Desktop. A local session is readable from the cloud only with Remote Control on, which Desktop's "Connect new sessions to Remote Control" setting does for new sessions.
 
 ## Updating
 
