@@ -34,7 +34,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
 | `Merge:` | 8 | `ask`, or `second approver · fence: <who>` | straight after green CI |
 | `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit` | not allowed |
-| `Record:` | 9 | `checkpoint updated` | none |
+| `Record:` | 9 | `follow-ups updated` | none |
 | `Fence:` | any | `step 3 waits for <who>` | none |
 | `Environments:` | 5 | `see Environments` (each one: what it has for real, what it lacks, how to reach it; cheapest first; and which steps need the owner: shared backends, secrets, production writes) | none: report what the tests faked, touch nothing |
 | `Readout:` | drive-browser, video-evidence | `window.__game.debug()` | none: read the page |

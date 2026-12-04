@@ -12,7 +12,7 @@ This is the step that gets skipped. Run all of it, in order, as soon as the PR i
 6. `git -C "$MAIN" branch -D <branch>`, and `worktree-<name>` if it is still there. Steps 1 and 2 are what make the force safe; `-d` is no guide here, since it compares against the branch's upstream, not the default branch.
 7. Delete the remote branch if the merge left it: `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`. A ref delete pushes no code, so it does not need the pre-push hook that `git push --delete` would run. Refused (a 403, a protected branch): stop and report.
 8. Main checkout on `<default>`: `git -C "$MAIN" pull --ff-only --prune`. On another branch: `git -C "$MAIN" fetch --prune origin <default>:<default>`, and say so.
-9. Update whatever record the repo file names (checkpoint, retro, follow-ups, release notes).
+9. Update whatever record the repo file names (follow-ups, retro, release notes).
 
 Final check, and report its output:
 
