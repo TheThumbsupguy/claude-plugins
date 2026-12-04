@@ -37,3 +37,15 @@ The reader chose brevity over narration. Keep the work just as thorough.
 - **Confirm-or-drop questions:** one single-select Keep/Drop question per item, four per call. Never infer an answer from a blank multi-select.
 - **Showing an artifact:** every time, including right after publishing, open it and paste its link. Open a browser tab only when asked.
 - **No transcript backups.** Transcript expiry is accepted; don't propose a backup.
+
+## Compact instructions
+
+When compacting, keep these verbatim. The next context can't rebuild them from disk:
+
+- The task in flight, its acceptance criteria, and the next concrete step.
+- Open blockers, and anything waiting on the user's decision.
+- The user's rulings this session, in their words, not a paraphrase.
+- What was verified (a command run, a file read, a source fetched) versus assumed, so nothing unchecked returns as fact.
+- Corrections made this session, and the evidence that overturned each.
+
+Drop tool output already written to disk, file contents you can re-read, and exploration that led nowhere.
