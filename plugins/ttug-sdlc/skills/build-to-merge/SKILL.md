@@ -13,7 +13,7 @@ One change, from a scope to merged with nothing left behind.
 
 `ask`, `reviews <n>` and `admin` count only as the first words of the call, in any order.
 
-**`admin`** on the call is the owner's word for an admin merge on this run's PR. When it is on the call, or the owner gives that word during the run, read `admin-merge.md` beside this file first; every rule on `admin` and on merging as admin is there. Never merge as admin without reading it.
+**`admin`** on the call is the owner's word for an admin merge on this run's PR. When it is on the call, or the owner gives that word during the run, read `admin-merge.md` beside this file first; the rules on `admin` and on merging as admin are there. Never merge as admin without reading it.
 
 Four things stop it before the merge, besides the questions further down:
 
