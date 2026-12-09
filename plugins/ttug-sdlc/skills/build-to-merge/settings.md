@@ -30,7 +30,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `Check for real (<type>):` | 5 | `Check for real (UI): device walk on staging` | none |
 | `Reviews:` | 6 | `3` | 2 (a repo may set 1, never 0; a call's `reviews <n>` can raise it) |
 | `Code tour:` | 6b | `on` | off |
-| `PR:` | 7 | `draft`, or `draft · ready after step 5` | ready for review; a draft is marked ready once the body is right |
+| `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
 | `Merge:` | 8 | `ask`, or `second approver · fence: <who>` | straight after green CI |
 | `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit` | not allowed |

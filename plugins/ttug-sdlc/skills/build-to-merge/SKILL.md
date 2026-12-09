@@ -115,13 +115,13 @@ A short summary of the change, `Closes #<n>` when the scope is an issue, then on
 
 ## Draft
 
-Marking a draft ready is GraphQL only (`gh pr ready`; the REST update call takes no `draft`), and a cloud session refuses GraphQL. So when the repo file says `PR: draft`, probe at the start of the run: `gh api graphql -f query='{viewer{login}}'`. A failure that reads as auth, network or a rate limit is not a refusal: re-run it once, then stop and report.
+Marking a draft ready is GraphQL only (`gh pr ready`; the REST update call takes no `draft`), and a cloud session refuses GraphQL. So when the repo file says `PR: draft`, probe with `gh api graphql -f query='{viewer{login}}'`: at the start of the run, to say up front what step 7 will do, and again just before the create call, which decides. Two failures are gh's own and not a refusal: `Bad credentials (HTTP 401)` and `error connecting to <host>` (measured locally 2026-12-09), and a rate-limit message is a third. On those, re-run once, then stop and report. Any other failure is a refusal. The cloud's refusal text is not recorded yet: put the probe's error line in the PR body, so the first cloud run records it.
 
 - **It answers:** open the draft, and mark it ready as step 7 says.
-- **It is refused**, and the repo file marks it ready once the body is right (the default): open the PR ready for review. What that loses: reviewers see it before the body read-back, and no `ready_for_review` event fires. A repo whose workflows wait on that event writes its draft as marked ready later.
-- **It is refused**, and the repo file marks it ready later (`PR: draft · ready after step 5`, say): open the draft. Marking it ready is then a fence for the owner: say so in one line at the start, beside the mode, and write `Fence: mark ready waits for <owner>` in the PR body. It lifts when the PR read shows `draft: false`.
+- **It is refused**, and the repo file marks it ready once the body is right (the default): open the PR ready for review, add `Draft: opened ready, GraphQL refused: <error line>` to the PR body, and name the choice in the final report. What that loses: reviewers see it before the body read-back, and no `ready_for_review` event fires. A repo whose workflows wait on that event writes its draft as marked ready later.
+- **It is refused**, and the repo file marks it ready later, after a step that runs once the PR is open (`PR: draft · ready after the play-test`, say): open the draft. Say in one line at the start, beside the mode, that the run will stop there, and write `Fence: step 7 (mark ready) waits for <owner>` in the PR body. It lifts when the PR read shows `draft: false`; a later session whose probe answers may lift it itself with `gh pr ready`.
 
-`gh pr ready` refused anyway (a run resumed in a cloud session, an auth error): stop and ask the owner to mark it ready, and carry on once the PR read shows `draft: false`.
+The probe shows GraphQL is reachable, not that the mutation is allowed. `gh pr ready` refused anyway (a token that can read but not write, a run resumed somewhere else): stop and ask the owner to mark it ready, and carry on once the PR read shows `draft: false`.
 
 ## Reading CI
 
@@ -138,7 +138,7 @@ git diff --name-status --diff-filter=A "$(git merge-base HEAD origin/<default>)"
 
 ## GitHub calls
 
-Every GitHub step uses `gh api` REST, so a run takes the same calls locally and in a cloud session, where GraphQL (`gh pr create`, `view`, `merge`, `checks`, `gh repo view`) is refused and so is deleting a branch. `<R>` is `repos/<owner>/<repo>`.
+Every GitHub step uses `gh api` REST, so a run takes the same calls locally and in a cloud session, where GraphQL (`gh pr create`, `view`, `merge`, `checks`, `gh repo view`) is refused and so is deleting a branch. The one exception is marking a draft ready (`gh pr ready`), which has no REST form: see Draft above. `<R>` is `repos/<owner>/<repo>`.
 
 - **Create:** `gh api <R>/pulls -f base=<default> -f head=<branch> -f title=<title> -F body=@<body file> -q .number`; a draft adds `-F draft=true`.
 - **PR read:** `gh api <R>/pulls/<PR> -q '{state, merged, draft, mergeable_state, head: .head.sha, body}'`.
