@@ -115,11 +115,13 @@ A short summary of the change, `Closes #<n>` when the scope is an issue, then on
 
 ## Draft
 
-Marking a draft ready is GraphQL only (`gh pr ready`; the REST update call takes no `draft`), and a cloud session refuses GraphQL. So when the repo file says `PR: draft`, probe at the start of the run: `gh api graphql -f query='{viewer{login}}'`.
+Marking a draft ready is GraphQL only (`gh pr ready`; the REST update call takes no `draft`), and a cloud session refuses GraphQL. So when the repo file says `PR: draft`, probe at the start of the run: `gh api graphql -f query='{viewer{login}}'`. A failure that reads as auth, network or a rate limit is not a refusal: re-run it once, then stop and report.
 
 - **It answers:** open the draft, and mark it ready as step 7 says.
-- **It is refused**, and the repo file marks it ready straight away (the default): open the PR ready for review. A draft marked ready at once holds nothing.
-- **It is refused**, and the repo file marks it ready later (after a step 5 check, say): open the draft, and at that point stop for the owner to mark it ready. Say so in one line at the start, beside the mode.
+- **It is refused**, and the repo file marks it ready once the body is right (the default): open the PR ready for review. What that loses: reviewers see it before the body read-back, and no `ready_for_review` event fires. A repo whose workflows wait on that event writes its draft as marked ready later.
+- **It is refused**, and the repo file marks it ready later (`PR: draft · ready after step 5`, say): open the draft. Marking it ready is then a fence for the owner: say so in one line at the start, beside the mode, and write `Fence: mark ready waits for <owner>` in the PR body. It lifts when the PR read shows `draft: false`.
+
+`gh pr ready` refused anyway (a run resumed in a cloud session, an auth error): stop and ask the owner to mark it ready, and carry on once the PR read shows `draft: false`.
 
 ## Reading CI
 
