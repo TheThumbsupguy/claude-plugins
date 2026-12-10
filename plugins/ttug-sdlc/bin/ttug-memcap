@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# ttug-memcap <log> -- <command> [args...]
+#
+# Runs a heavy command (a build, a test suite, a typecheck, a push whose hook runs one) so that
+# several sessions can share one machine without waiting on each other. No notes, no setup.
+#
+# - It reserves memory for the job: the most this command has held here before, plus a quarter.
+#   It keeps those peaks itself, per repo and command, in $XDG_STATE_HOME/ttug-memcap/peaks.
+# - It starts the job at once, capped at that reservation, when the machine would still have a
+#   fifth of its memory free after every running job grows to its reservation. Else it exits 75
+#   at once: it never waits for room. A command it has never seen gets half the room there is
+#   (at least 1G), and is measured. Killed for memory, it is remembered at twice its cap.
+# - Where it can't do this (no cgroup v2 or no systemd user session: a cloud VM, macOS), it runs
+#   the command directly and says so.
+#
+# Memory is "held": a cgroup's memory.current less its reclaimable page cache (file - shmem; with
+# swap off, shmem can't be reclaimed). Page cache fills any cap and is given back on demand.
+#
+# The command's output goes to <log>, then "peak_MiB <n>". The outcome is the last stderr line
+# starting "ttug-memcap:" — read it, not the exit code alone, since the command may exit 75 itself.
+set -u
+say() { echo "ttug-memcap: $*" >&2; }
+if [ $# -lt 3 ] || [ "$2" != -- ]; then
+  say "usage: ttug-memcap <log> -- <command> [args...]"; exit 2
+fi
+log=$1; shift 2
+mkdir -p "$(dirname "$log")" && : >> "$log" || { say "can't write log '$log'"; exit 2; }
+
+direct() {   # no admission possible here: run it plainly
+  "$@" > "$log" 2>&1; rc=$?
+  say "exit $rc, ran directly ($why)"; exit $rc
+}
+why=
+[ "$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" = cgroup2fs ] || why="no unified cgroup v2"
+[ -z "$why" ] && ! systemctl --user show-environment >/dev/null 2>&1 && why="no systemd user session"
+[ -z "$why" ] && [ ! -r /proc/meminfo ] && why="no /proc/meminfo"
+[ -n "$why" ] && direct "$@"
+
+slice=ttug-memcap.slice
+state=${XDG_STATE_HOME:-$HOME/.local/state}/ttug-memcap; mkdir -p "$state"
+repo=$(git config --get remote.origin.url 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd)
+key=$(printf '%s\t%s' "$repo" "$*" | sha256sum | cut -c1-16)
+peaks=$state/peaks       # lines: <key> <peak bytes> <date> <repo> <command>
+known=$(awk -v k="$key" '$1==k {p=$2} END {print p+0}' "$peaks" 2>/dev/null); known=${known:-0}
+
+held() {   # held memory of the cgroup folder $1, in bytes
+  awk -v cur="$(cat "$1/memory.current" 2>/dev/null || echo 0)" \
+    '$1=="file"{f=$2} $1=="shmem"{s=$2} END{h=cur-f+s; print (h>0?h:0)}' "$1/memory.stat" 2>/dev/null || echo 0
+}
+meminfo() { awk -v k="$1:" '$1==k {print $2 * 1024}' /proc/meminfo; }
+
+# Check and start under one lock, so two sessions can't both take the last room. The lock is
+# released once the job's scope exists (the job writes the marker), not when the job ends.
+exec 9>"$state/lock"
+flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
+
+unused=0
+cgpath=$(systemctl --user show -p ControlGroup --value "$slice")
+if [ -n "$cgpath" ]; then            # empty while the slice is inactive: no job is running
+  for d in /sys/fs/cgroup"$cgpath"/*.scope; do
+    [ -e "$d/memory.max" ] || continue
+    m=$(cat "$d/memory.max"); h=$(held "$d")
+    [ "$m" != max ] && [ "$m" -gt "$h" ] && unused=$((unused + m - h))
+  done
+fi
+total=$(meminfo MemTotal); headroom=$((total / 5))
+room=$(( $(meminfo MemAvailable) - unused - headroom ))   # what a new job may grow into
+step=$((256 << 20))
+if [ "$known" -gt 0 ]; then
+  want=$(( (known * 5 / 4 + step - 1) / step * step ))
+  if [ "$want" -gt "$room" ]; then
+    say "no room: wants $((want >> 20))M, $(( (room > 0 ? room : 0) >> 20 ))M free after running jobs' reservations and a fifth kept back"; exit 75
+  fi
+else                                 # never seen here: half the room, so others can still start
+  want=$(( (room > 0 ? room : 0) / 2 / step * step ))
+  [ "$want" -ge $((1 << 30)) ] || { say "no room: a first run here needs 2G free to take half; $(( (room > 0 ? room : 0) >> 20 ))M free after running jobs' reservations and a fifth kept back"; exit 75; }
+fi
+
+marker=$state/started.$$; rm -f "$marker"
+# OOMPolicy=continue: an out-of-memory kill takes only the process, so the wrapper still reports.
+systemd-run --user --scope -q --slice="$slice" -p MemoryMax="$want" -p MemorySwapMax=0 -p OOMPolicy=continue \
+  bash -c 'exec 9>&-
+want=$1 log=$2 marker=$3; shift 3
+cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)
+: > "$marker"
+held() { awk -v cur="$(cat "$cg/memory.current")" '\''$1=="file"{f=$2} $1=="shmem"{s=$2} END{h=cur-f+s; print (h>0?h:0)}'\'' "$cg/memory.stat"; }
+"$@" > "$log" 2>&1 & job=$!
+peak=$(held)
+while kill -0 "$job" 2>/dev/null; do h=$(held); [ "$h" -gt "$peak" ] && peak=$h; sleep 1; done
+wait "$job"; rc=$?
+ooms=$(awk '\''$1=="oom_kill"{print $2}'\'' "$cg/memory.events" 2>/dev/null)
+rawb=$(cat "$cg/memory.peak" 2>/dev/null) && raw=$((rawb >> 20))M || raw=unknown
+# Killed for memory: it needed more than its cap, by an unknown amount. Remember twice the cap,
+# so the next run gets room to finish (and is measured for real).
+[ "${ooms:-0}" -gt 0 ] && [ $((want * 2)) -gt "$peak" ] && peak=$((want * 2))
+echo "peak_MiB $((peak >> 20))" >> "$log"
+echo "$peak" > "$marker"
+echo "ttug-memcap: exit $rc, peak $((peak >> 20))M held ($raw with cache) of $((want >> 20))M reserved, oom_kill ${ooms:-unknown}" >&2
+exit $rc' ttug-memcap "$want" "$log" "$marker" "$@" &
+run=$!
+while kill -0 "$run" 2>/dev/null && [ ! -e "$marker" ]; do sleep 0.1; done
+exec 9>&-                            # the scope exists (or never will): release the lock
+wait "$run"; rc=$?
+if [ ! -e "$marker" ]; then
+  say "setup: systemd-run failed (exit $rc) before the job started; nothing ran"; exit 2
+fi
+peak=$(cat "$marker" 2>/dev/null); rm -f "$marker"
+# Remember the highest peak (an out-of-memory kill at the cap counts: next time reserves more).
+if [ -n "$peak" ] && [ "$peak" -gt "$known" ]; then
+  (
+    flock 8
+    grep -v "^$key " "$peaks" 2>/dev/null > "$peaks.new"
+    printf '%s %s %s %s %s\n' "$key" "$peak" "$(date +%F)" "$repo" "$(printf '%s' "$*" | tr '\n\t' '  ' | cut -c1-200)" >> "$peaks.new"
+    mv "$peaks.new" "$peaks"
+  ) 8>"$state/peaks.lock"
+fi
+exit $rc
