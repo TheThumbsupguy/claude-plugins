@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# ttug-heavy <reserve> <log> -- <command> [args...]
+#
+# Admission for heavy jobs on a machine shared by several sessions (build-to-merge's heavy-jobs.md).
+# The budget is the MemoryMax of the systemd user slice ttug-heavy.slice, set once per machine.
+# Runs <command> at once in a scope under that slice, capped at <reserve>, when <reserve> fits both
+# the budget minus what running jobs reserve, and the memory the machine really has free. Otherwise
+# it refuses at once: it never waits for room.
+#
+# Memory here is "held": a cgroup's memory.current less its reclaimable page cache (file - shmem;
+# with swap off, shmem can't be reclaimed). Page cache fills any cap and is given back on demand,
+# so counting it would inflate peaks and hide headroom.
+#
+# The command's output goes to <log>, then "peak_MiB <n>": the most held memory, sampled each second.
+# Its own outcome is the last stderr line starting "ttug-heavy:": "exit <rc>, peak <held>M held
+# (<n>M with cache) of <want>M reserved, oom_kill <n>"
+# after a run, "no room: ..." (exit 75), or a setup problem (exit 2). Read that line, not the exit
+# code alone: the command itself may exit 75 or 2.
+set -u
+slice=ttug-heavy.slice
+say() { echo "ttug-heavy: $*" >&2; }
+if [ $# -lt 4 ] || [ "$3" != -- ]; then
+  say "usage: ttug-heavy <reserve, e.g. 6G> <log> -- <command> [args...]"; exit 2
+fi
+reserve=$1 log=$2; shift 3
+
+# A size with a unit: 6G, 6g, 6GiB, 512M; an older "MemoryMax=12G ..." Cap: line reads as its size.
+size=${reserve#MemoryMax=}; size=${size%% *}; size=${size^^}; size=${size%B}; size=${size%I}
+[[ $size =~ ^[0-9]+(\.[0-9]+)?[KMGT]$ ]] || { say "bad size '$reserve': give a unit, e.g. 6G"; exit 2; }
+want=$(numfmt --from=iec "$size")
+[ "$want" -ge $((64 << 20)) ] || { say "bad size '$reserve': under 64M"; exit 2; }
+
+[ "$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" = cgroup2fs ] || { say "setup: needs the unified cgroup v2 hierarchy at /sys/fs/cgroup"; exit 2; }
+budget=$(systemctl --user show -p MemoryMax --value "$slice" 2>/dev/null)
+case $budget in
+  ''|infinity) say "no budget: set it once with systemctl --user set-property $slice MemoryMax=<size> MemorySwapMax=0"; exit 2 ;;
+esac
+if [ "$want" -gt "$budget" ]; then
+  say "never fits: $((want >> 20))M wanted > $((budget >> 20))M budget; lower the reservation or raise the budget"; exit 2
+fi
+mkdir -p "$(dirname "$log")" && : >> "$log" || { say "can't write log '$log'"; exit 2; }
+
+held() {   # held memory of the cgroup folder $1, in bytes
+  awk -v cur="$(cat "$1/memory.current" 2>/dev/null || echo 0)" \
+    '$1=="file"{f=$2} $1=="shmem"{s=$2} END{h=cur-f+s; print (h>0?h:0)}' "$1/memory.stat" 2>/dev/null || echo 0
+}
+
+# Check and start under one lock, so two sessions can't both take the last room. The lock is
+# released once the job's scope exists (the job writes the marker), not when the job ends.
+mkdir -p "$HOME/.cache"
+exec 9>"$HOME/.cache/ttug-heavy.lock"
+flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
+
+reserved=0 unused=0
+cgpath=$(systemctl --user show -p ControlGroup --value "$slice")
+if [ -n "$cgpath" ]; then            # empty while the slice is inactive: no job is running
+  for d in /sys/fs/cgroup"$cgpath"/*.scope; do
+    [ -e "$d/memory.max" ] || continue
+    m=$(cat "$d/memory.max"); [ "$m" = max ] && m=$budget   # a scope without its own cap counts as the whole budget
+    h=$(held "$d")
+    reserved=$((reserved + m)); [ "$m" -gt "$h" ] && unused=$((unused + m - h))
+  done
+fi
+if [ $((reserved + want)) -gt "$budget" ]; then
+  say "no room: $((reserved >> 20))M reserved + $((want >> 20))M wanted > $((budget >> 20))M budget"; exit 75
+fi
+# What the machine really has, less what running jobs may still grow into. Catches memory used
+# outside the budget: sessions, servers, or a heavy job someone ran without ttug-heavy.
+avail=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) * 1024 ))
+if [ $((avail - unused)) -lt "$want" ]; then
+  say "no room: the machine has $(( (avail - unused) >> 20 ))M free beyond running jobs' reservations, $((want >> 20))M wanted"; exit 75
+fi
+
+marker=$HOME/.cache/ttug-heavy.$$.started; rm -f "$marker"
+# OOMPolicy=continue: an out-of-memory kill takes only the process, so the wrapper still reports.
+systemd-run --user --scope -q --slice="$slice" -p MemoryMax="$want" -p MemorySwapMax=0 -p OOMPolicy=continue \
+  bash -c 'exec 9>&-
+want=$1 log=$2 marker=$3; shift 3
+cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)
+: > "$marker"
+held() { awk -v cur="$(cat "$cg/memory.current")" '\''$1=="file"{f=$2} $1=="shmem"{s=$2} END{h=cur-f+s; print (h>0?h:0)}'\'' "$cg/memory.stat"; }
+"$@" > "$log" 2>&1 & job=$!
+peak=$(held)
+while kill -0 "$job" 2>/dev/null; do h=$(held); [ "$h" -gt "$peak" ] && peak=$h; sleep 1; done
+wait "$job"; rc=$?
+ooms=$(awk '\''$1=="oom_kill"{print $2}'\'' "$cg/memory.events" 2>/dev/null)
+raw=$(cat "$cg/memory.peak" 2>/dev/null) && raw=$((raw >> 20))M || raw=unknown
+echo "peak_MiB $((peak >> 20))" >> "$log"
+echo "ttug-heavy: exit $rc, peak $((peak >> 20))M held ($raw with cache) of $((want >> 20))M reserved, oom_kill ${ooms:-unknown}" >&2
+exit $rc' ttug-heavy "$want" "$log" "$marker" "$@" &
+run=$!
+while kill -0 "$run" 2>/dev/null && [ ! -e "$marker" ]; do sleep 0.1; done
+exec 9>&-                            # the scope exists (or never will): release the lock
+wait "$run"; rc=$?
+if [ ! -e "$marker" ]; then
+  say "setup: systemd-run failed (exit $rc) before the job started; nothing ran"; exit 2
+fi
+rm -f "$marker"
+exit $rc
