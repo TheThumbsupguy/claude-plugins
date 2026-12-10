@@ -2,24 +2,26 @@
 
 # Heavy jobs on a shared machine
 
-Applies when a settings file (`Cap:`, `Heavy:`) or the user's memory names a memory cap or a machine shared with other sessions. A heavy job is a command `Heavy:` lists, or anything as large (a full test suite, a native build, e2e, a push whose hook runs one). Otherwise run the command directly.
+Applies when a settings file (`Cap:`, `Heavy:`, or a retired `Peers:` line) or the user's memory names a memory cap or a machine shared with other sessions. A heavy job is a command `Heavy:` lists, or anything as large (a full test suite, a native build, e2e, a push whose hook runs one). Otherwise run the command directly.
 
 Sessions never ask each other for a go or wait on one. Each heavy job reserves memory from one budget for the whole machine, and starts at once when its reservation fits.
 
-1. **Reserve** the job's measured peak from `Heavy:` (`yarn e2e (peak 5.1G)`) plus a quarter, rounded up to the next half gigabyte. No measured peak yet: the `Cap:`. A `Peers:` line in an older settings file is retired: ignore it.
+1. **Reserve** the job's measured peak from `Heavy:` (`yarn e2e (peak 5.1G)`) plus a quarter, rounded up to the next half gigabyte. No measured peak yet: the `Cap:`. A `Peers:` line in an older settings file is retired: it still marks a shared machine, and asks for nothing.
 2. **Run it through `ttug-heavy`**, a command this plugin puts on the PATH. Run a long job in the background. The log goes outside `/tmp` (`Logs:`):
    ```
    ttug-heavy <reserve> <log> -- <command> [args...]
    ttug-heavy <reserve> <log> -- bash -c '<chained or env-prefixed command>'
    ```
-   In one step, under a lock so two sessions can't both take the last room, it checks the reservation against the budget minus what running jobs reserve, and against the memory the machine really has free, then starts the job. The log holds the command's output, then `peak_MiB <n>`. Read the outcome from its last stderr line starting `ttug-heavy:`, not from the exit code alone, since the command may exit 75 or 2 itself:
-   - **`exit <rc>, peak …`:** the job ran; `<rc>` is the command's own exit code.
+   In one step, under a lock so two sessions can't both take the last room, it checks the reservation against the budget minus what running jobs reserve, and against the memory the machine really has free, then starts the job. Memory here is what a job holds: its usage less reclaimable page cache, which fills any cap and is given back on demand. The log holds the command's output, then `peak_MiB <n>`, the most it held, sampled each second. Read the outcome from its last stderr line starting `ttug-heavy:`, not from the exit code alone, since the command may exit 75 or 2 itself:
+   - **`exit <rc>, peak <n>M held (<m>M with cache) of <r>M reserved, oom_kill <k>`:** the job ran; `<rc>` is the command's own exit code. The held peak is the one to record; the one with cache reaches the reservation whenever the cap was hit.
    - **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below).
    - **`no budget: …`** (exit 2): the machine has none set. Stop and give the owner the command the message prints. The size is the owner's: the machine's memory minus what runs outside heavy jobs (sessions, dev servers, databases).
    - **`never fits`, `bad size`, `can't write log`** (exit 2): fix the call. A reservation over the whole budget can't run on this machine: lower it if the measured peak allows, or hand the run to a cloud session.
-   - **`exit 137` with the peak at the reservation:** the job outgrew it. Raise the reservation and run again.
-   - **`exit 137` with a lower peak:** the machine ran out of memory outside the budget, from something not run through `ttug-heavy`. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
-3. **Record the peak.** A peak above the one on the `Heavy:` line, or a command without one: write it into the repo's local file as `<command> (peak <n>G, measured <date>)`. A peak counts page cache, so it errs high.
+   - **`setup: …`** (exit 2): nothing ran. Report the message; the machine needs the unified cgroup v2 hierarchy and a systemd that takes `OOMPolicy` on a scope (255 measured).
+   - **`exit 137` with `oom_kill` above 0 and the peak with cache at the reservation:** the job outgrew it. Raise the reservation and run again.
+   - **`exit 137` with `oom_kill` above 0 and the peak with cache below it:** the machine ran out of memory outside the budget, from something not run through `ttug-heavy`. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
+   - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
+3. **Record the peak.** A peak above the one on the `Heavy:` line, or a command without one: write it into the repo's local file as `<command> (peak <n>G, measured <date>)`. Sampling each second can miss a short spike; the quarter in step 1 is for that.
 4. **A daemon keeps its reservation.** A process that outlives the command (a Gradle or Kotlin daemon) stays in the job's scope, and the reservation stays taken until it exits. Turn the daemon off for the job (`--no-daemon`), or stop it as part of the command.
 
 ## Handing the run to a cloud session
