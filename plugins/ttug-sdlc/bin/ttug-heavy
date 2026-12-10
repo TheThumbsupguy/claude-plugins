@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# ttug-heavy <reserve> <log> -- <command> [args...]
+#
+# Admission for heavy jobs on a machine shared by several sessions (build-to-merge's heavy-jobs.md).
+# The budget is the MemoryMax of the systemd user slice ttug-heavy.slice, set once per machine.
+# Runs <command> at once in a scope under that slice, capped at <reserve>, when <reserve> fits the
+# budget minus what running scopes in the slice reserve. Otherwise exits 75 at once: it never waits.
+# The command's output goes to <log>, then a last line "peak_MiB <n>": the scope's own memory.peak.
+#
+# Exit: the command's own code; 75 no room now; 2 usage, or no budget set.
+set -u
+slice=ttug-heavy.slice
+if [ $# -lt 4 ] || [ "$3" != -- ]; then
+  echo "usage: ttug-heavy <reserve, e.g. 6G> <log> -- <command> [args...]" >&2; exit 2
+fi
+reserve=$1 log=$2; shift 3
+want=$(numfmt --from=iec "${reserve%B}" 2>/dev/null) || { echo "ttug-heavy: bad size '$reserve'" >&2; exit 2; }
+budget=$(systemctl --user show -p MemoryMax --value "$slice" 2>/dev/null)
+case $budget in
+  ''|infinity) echo "ttug-heavy: no budget: set it once with systemctl --user set-property $slice MemoryMax=<size> MemorySwapMax=0" >&2; exit 2 ;;
+esac
+cg=/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value "$slice")
+
+# Check and start under one lock, so two sessions can't both take the last room. The scope's
+# process closes fd 9 first thing, so the lock is held only until the scope exists.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$slice.lock"
+flock 9
+used=0
+for f in "$cg"/*.scope/memory.max; do
+  [ -e "$f" ] || continue
+  m=$(cat "$f"); [ "$m" = max ] && m=$budget   # a scope without its own cap counts as the whole budget
+  used=$((used + m))
+done
+if [ $((used + want)) -gt "$budget" ]; then
+  echo "ttug-heavy: no room: $((used >> 20))M reserved + $((want >> 20))M wanted > $((budget >> 20))M budget" >&2
+  exit 75
+fi
+# OOMPolicy=continue: an out-of-memory kill takes only the process, so the wrapper still logs the peak.
+exec systemd-run --user --scope -q --slice="$slice" -p MemoryMax="$want" -p MemorySwapMax=0 -p OOMPolicy=continue \
+  bash -c 'exec 9>&-
+want=$1 log=$2; shift 2
+"$@" > "$log" 2>&1; rc=$?
+peak=$(( $(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak") >> 20 ))
+echo "peak_MiB $peak" >> "$log"
+echo "ttug-heavy: exit $rc, peak ${peak}M of $((want >> 20))M reserved" >&2
+exit $rc' ttug-heavy "$want" "$log" "$@"
