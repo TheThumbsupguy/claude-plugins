@@ -3,44 +3,67 @@
 #
 # Admission for heavy jobs on a machine shared by several sessions (build-to-merge's heavy-jobs.md).
 # The budget is the MemoryMax of the systemd user slice ttug-heavy.slice, set once per machine.
-# Runs <command> at once in a scope under that slice, capped at <reserve>, when <reserve> fits the
-# budget minus what running scopes in the slice reserve. Otherwise exits 75 at once: it never waits.
-# The command's output goes to <log>, then a last line "peak_MiB <n>": the scope's own memory.peak.
+# Runs <command> at once in a scope under that slice, capped at <reserve>, when <reserve> fits both
+# the budget minus what running jobs reserve, and the memory the machine really has free. Otherwise
+# it refuses at once: it never waits for room.
 #
-# Exit: the command's own code; 75 no room now; 2 usage, or no budget set.
+# The command's output goes to <log>, then a last line "peak_MiB <n>": the scope's own memory.peak.
+# Its own outcome is the last stderr line starting "ttug-heavy:": "exit <rc>, peak ..." after a run,
+# "no room: ..." (exit 75), or a setup problem (exit 2). Read that line, not the exit code alone:
+# the command itself may exit 75 or 2.
 set -u
 slice=ttug-heavy.slice
+say() { echo "ttug-heavy: $*" >&2; }
 if [ $# -lt 4 ] || [ "$3" != -- ]; then
-  echo "usage: ttug-heavy <reserve, e.g. 6G> <log> -- <command> [args...]" >&2; exit 2
+  say "usage: ttug-heavy <reserve, e.g. 6G> <log> -- <command> [args...]"; exit 2
 fi
 reserve=$1 log=$2; shift 3
-want=$(numfmt --from=iec "${reserve%B}" 2>/dev/null) || { echo "ttug-heavy: bad size '$reserve'" >&2; exit 2; }
+
+# A size: 6G, 6g, 6GiB, 512M; an older "MemoryMax=12G ..." Cap: line reads as its size.
+size=${reserve#MemoryMax=}; size=${size%% *}; size=${size^^}; size=${size%B}; size=${size%I}
+want=$(numfmt --from=iec "$size" 2>/dev/null) || { say "bad size '$reserve'"; exit 2; }
+
 budget=$(systemctl --user show -p MemoryMax --value "$slice" 2>/dev/null)
 case $budget in
-  ''|infinity) echo "ttug-heavy: no budget: set it once with systemctl --user set-property $slice MemoryMax=<size> MemorySwapMax=0" >&2; exit 2 ;;
+  ''|infinity) say "no budget: set it once with systemctl --user set-property $slice MemoryMax=<size> MemorySwapMax=0"; exit 2 ;;
 esac
-cg=/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value "$slice")
+if [ "$want" -gt "$budget" ]; then
+  say "never fits: $((want >> 20))M wanted > $((budget >> 20))M budget; lower the reservation or raise the budget"; exit 2
+fi
+mkdir -p "$(dirname "$log")" && : >> "$log" || { say "can't write log '$log'"; exit 2; }
 
 # Check and start under one lock, so two sessions can't both take the last room. The scope's
 # process closes fd 9 first thing, so the lock is held only until the scope exists.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$slice.lock"
-flock 9
-used=0
-for f in "$cg"/*.scope/memory.max; do
-  [ -e "$f" ] || continue
-  m=$(cat "$f"); [ "$m" = max ] && m=$budget   # a scope without its own cap counts as the whole budget
-  used=$((used + m))
-done
-if [ $((used + want)) -gt "$budget" ]; then
-  echo "ttug-heavy: no room: $((used >> 20))M reserved + $((want >> 20))M wanted > $((budget >> 20))M budget" >&2
-  exit 75
+lockdir=/run/user/$(id -u); [ -d "$lockdir" ] || lockdir=/tmp
+exec 9>"$lockdir/ttug-heavy-$(id -u).lock"
+flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
+
+reserved=0 unused=0
+cgpath=$(systemctl --user show -p ControlGroup --value "$slice")
+if [ -n "$cgpath" ]; then            # empty while the slice is inactive: no job is running
+  for d in /sys/fs/cgroup"$cgpath"/*.scope; do
+    [ -e "$d/memory.max" ] || continue
+    m=$(cat "$d/memory.max"); [ "$m" = max ] && m=$budget   # a scope without its own cap counts as the whole budget
+    c=$(cat "$d/memory.current" 2>/dev/null || echo 0)
+    reserved=$((reserved + m)); [ "$m" -gt "$c" ] && unused=$((unused + m - c))
+  done
 fi
+if [ $((reserved + want)) -gt "$budget" ]; then
+  say "no room: $((reserved >> 20))M reserved + $((want >> 20))M wanted > $((budget >> 20))M budget"; exit 75
+fi
+# What the machine really has, less what running jobs may still grow into. Catches memory used
+# outside the budget: sessions, servers, or a heavy job someone ran without ttug-heavy.
+avail=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) * 1024 ))
+if [ $((avail - unused)) -lt "$want" ]; then
+  say "no room: the machine has $(( (avail - unused) >> 20 ))M free beyond running jobs' reservations, $((want >> 20))M wanted"; exit 75
+fi
+
 # OOMPolicy=continue: an out-of-memory kill takes only the process, so the wrapper still logs the peak.
 exec systemd-run --user --scope -q --slice="$slice" -p MemoryMax="$want" -p MemorySwapMax=0 -p OOMPolicy=continue \
   bash -c 'exec 9>&-
 want=$1 log=$2; shift 2
 "$@" > "$log" 2>&1; rc=$?
-peak=$(( $(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak") >> 20 ))
-echo "peak_MiB $peak" >> "$log"
-echo "ttug-heavy: exit $rc, peak ${peak}M of $((want >> 20))M reserved" >&2
+p=$(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)/memory.peak" 2>/dev/null) && p=$((p >> 20)) || p=unknown
+echo "peak_MiB $p" >> "$log"
+echo "ttug-heavy: exit $rc, peak ${p}M of $((want >> 20))M reserved" >&2
 exit $rc' ttug-heavy "$want" "$log" "$@"

@@ -6,17 +6,19 @@ Applies when a settings file (`Cap:`, `Heavy:`) or the user's memory names a mem
 
 Sessions never ask each other for a go or wait on one. Each heavy job reserves memory from one budget for the whole machine, and starts at once when its reservation fits.
 
-1. **Reserve** the job's measured peak from `Heavy:` (`yarn e2e (peak 5.1G)`) plus a quarter, rounded up to the next half gigabyte. No measured peak yet: the `Cap:`.
+1. **Reserve** the job's measured peak from `Heavy:` (`yarn e2e (peak 5.1G)`) plus a quarter, rounded up to the next half gigabyte. No measured peak yet: the `Cap:`. A `Peers:` line in an older settings file is retired: ignore it.
 2. **Run it through `ttug-heavy`**, a command this plugin puts on the PATH. Run a long job in the background. The log goes outside `/tmp` (`Logs:`):
    ```
    ttug-heavy <reserve> <log> -- <command> [args...]
    ttug-heavy <reserve> <log> -- bash -c '<chained or env-prefixed command>'
    ```
-   It checks the reservation against the budget and starts the job in one step, under a lock, so two sessions can't both take the last room. The log holds the command's output, then `peak_MiB <n>`. Its exit code is the command's, except:
-   - **75, no room:** nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below).
-   - **2, no budget:** the machine has none set. Stop and give the owner the command the message prints. The size is the owner's: the machine's memory minus what runs outside heavy jobs (sessions, dev servers, databases).
-   - **137 with the peak at the reservation:** the job outgrew it. Raise the reservation and run again.
-   - **137 with a lower peak:** the budget was overrun and the kernel killed the largest job in it, which can be another session's. A job outside `ttug-heavy` reserves nothing, so others admit past it: never run a heavy job any other way.
+   In one step, under a lock so two sessions can't both take the last room, it checks the reservation against the budget minus what running jobs reserve, and against the memory the machine really has free, then starts the job. The log holds the command's output, then `peak_MiB <n>`. Read the outcome from its last stderr line starting `ttug-heavy:`, not from the exit code alone, since the command may exit 75 or 2 itself:
+   - **`exit <rc>, peak …`:** the job ran; `<rc>` is the command's own exit code.
+   - **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below).
+   - **`no budget: …`** (exit 2): the machine has none set. Stop and give the owner the command the message prints. The size is the owner's: the machine's memory minus what runs outside heavy jobs (sessions, dev servers, databases).
+   - **`never fits`, `bad size`, `can't write log`** (exit 2): fix the call. A reservation over the whole budget can't run on this machine: lower it if the measured peak allows, or hand the run to a cloud session.
+   - **`exit 137` with the peak at the reservation:** the job outgrew it. Raise the reservation and run again.
+   - **`exit 137` with a lower peak:** the machine ran out of memory outside the budget, from something not run through `ttug-heavy`. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
 3. **Record the peak.** A peak above the one on the `Heavy:` line, or a command without one: write it into the repo's local file as `<command> (peak <n>G, measured <date>)`. A peak counts page cache, so it errs high.
 4. **A daemon keeps its reservation.** A process that outlives the command (a Gradle or Kotlin daemon) stays in the job's scope, and the reservation stays taken until it exits. Turn the daemon off for the job (`--no-daemon`), or stop it as part of the command.
 
@@ -41,4 +43,4 @@ When a heavy job finds no room, the owner may hand this run to a cloud session i
 
 ## Why admission, not a peer wait
 
-Measured 2026-12-10 on a WSL2 VM with systemd 255, with a 1 GB budget: a job reads its own peak from inside its scope (a 600 MiB allocation logged 605 MiB); without the lock, two jobs checked at the same moment, both started, and one was killed; with it, the second exited 75 at once while the first ran. When the budget is overrun, the kernel kills the largest job in it, not the newest: a 700 MiB job died when a 400 MiB one joined. That is why every heavy job goes through the one lock.
+Measured 2026-12-10 on a WSL2 VM with systemd 255, with a 1 GB budget: a job reads its own peak from inside its scope (a 600 MiB allocation logged 605 MiB); without the lock, two jobs checked at the same moment, both started, and one was killed; with it, the second exited 75 at once while the first ran. When the budget is overrun, the kernel kills the largest job in it, not the newest: a 700 MiB job died when a 400 MiB one joined. That is why every heavy job goes through the one lock. The budget only bounds jobs inside it, so admission also reads the machine's free memory: a session, server or job outside the budget still counts.
