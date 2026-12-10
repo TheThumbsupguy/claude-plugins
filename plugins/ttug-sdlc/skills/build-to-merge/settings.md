@@ -45,8 +45,6 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | :-- | :-- |
 | `Browser:` | `chrome-profile start e2e 9222` (drive-browser: the launcher and its port) |
 | `Videos:` | `~/.cache/<repo>-logs/<branch>/videos/` (video-evidence: raw videos only; frame sheets go where the repo keeps evidence) |
-| `Cap:` | `12G` (heavy-jobs.md: the reservation for a heavy command with no measured peak yet) |
-| `Heavy:` | `yarn e2e (peak 5.1G, measured 2026-12-10), yarn build` (heavy-jobs.md: each heavy command, with its measured peak once known) |
 | `Ports:` | `5173, 8081` |
 | `Logs:` | `~/.cache/<repo>-logs/<branch>/` |
 | `Rig:` | `<path to the device-walk rig file>` |
