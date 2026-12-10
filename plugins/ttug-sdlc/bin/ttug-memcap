@@ -41,7 +41,10 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
   if [ -e "/run/user/$uid/systemd" ]; then
     say "setup: systemd's user manager runs here, but this shell can't reach it (XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-unset}); nothing ran"; exit 2
   fi
-  "$@" > "$log" 2>&1; rc=$?; say "exit $rc, ran directly (no systemd user manager)"; exit $rc
+  if [ -n "${CLAUDE_CODE_REMOTE:-}" ]; then   # a cloud session's own VM: nothing to share
+    "$@" > "$log" 2>&1; rc=$?; say "exit $rc, ran directly (no systemd user manager, cloud session)"; exit $rc
+  fi
+  say "setup: systemd runs here without a user manager for $(id -un), so nothing can be capped (start one: loginctl enable-linger $(id -un)); nothing ran"; exit 2
 fi
 if [ "$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" != cgroup2fs ]; then
   say "setup: systemd here has no unified cgroup v2 hierarchy, so it can't cap memory; nothing ran"; exit 2
@@ -49,7 +52,7 @@ fi
 
 slice=ttug-memcap.slice
 state=${XDG_STATE_HOME:-$HOME/.local/state}/ttug-memcap
-mkdir -p "$state" && chmod 700 "$state"   # the peaks file holds command lines
+mkdir -p "$state" && chmod 700 "$state" || { say "setup: can't make $state; nothing ran"; exit 2; }   # it holds command lines
 repo=$(git config --get remote.origin.url 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd)
 repo=$(printf '%s' "$repo" | sed -E 's#://[^/@]*@#://#')   # drop any credentials in the URL
 key=$(printf '%s\t%s' "$repo" "$*" | sha256sum | cut -c1-16)
@@ -67,7 +70,7 @@ down() { echo $(( ($1 > 0 ? $1 : 0) / step * step )); }
 
 # Check and start under one lock, so two sessions can't both take the last room. The lock is
 # released once the job's scope exists (the job writes the marker), not when the job ends.
-exec 9>"$state/lock"
+exec 9>"$state/lock" || { say "setup: can't open $state/lock; nothing ran"; exit 2; }
 flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
 
 running=0 unused=0
@@ -128,10 +131,13 @@ kills=$(awk '\''$1=="oom_kill"{print $2}'\'' "$cg/memory.events" 2>/dev/null)
 atcap=$(awk '\''$1=="oom"{print $2}'\'' "$cg/memory.events" 2>/dev/null)
 rawb=$(cat "$cg/memory.peak" 2>/dev/null) && raw=$((rawb >> 20))M || raw=unknown
 why=
+outgrew=0
 if [ "${kills:-0}" -gt 0 ]; then
   if [ "${atcap:-0}" -gt 0 ]; then outgrew=1; why=": it outgrew its cap; the next run gets more"
-  else outgrew=0; why=": the machine ran out of memory, not this cap"; fi
-else outgrew=0; fi
+  else why=": the machine ran out of memory, not this cap"; fi
+elif [ "$rc" -ne 0 ] && [ $((peak * 10)) -ge $((want * 9)) ]; then
+  outgrew=1; why=": it failed holding 90% of its cap or more; the next run gets more"
+fi
 echo "peak_MiB $((peak >> 20))" >> "$log"
 echo "$peak $outgrew" > "$marker"
 echo "ttug-memcap: exit $rc, peak $((peak >> 20))M held ($raw with cache) of $((want >> 20))M reserved, oom_kill ${kills:-unknown}$why" >&2
@@ -146,13 +152,16 @@ fi
 read -r peak outgrew < "$marker" 2>/dev/null; rm -f "$marker"
 # Remember: a cap it outgrew (the next run gets twice that), or the held peak of a run that
 # exited 0, when higher or replacing an outgrown cap. A failed run may have stopped early.
-rec=
-if [ "${outgrew:-0}" = 1 ]; then rec="$want over"
-elif [ "$rc" -eq 0 ] && [ -n "${peak:-}" ] && { [ "$kind" != held ] || [ "$peak" -gt "$known" ]; }; then rec="$peak held"
-fi
-if [ -n "$rec" ]; then
+# Read the record again under the lock: another run of this command may have written since.
+if [ "${outgrew:-0}" = 1 ] || { [ "$rc" -eq 0 ] && [ -n "${peak:-}" ]; }; then
   (
     flock 8
+    read -r cur ckind < <(awk -v k="$key" '$1==k {p=$2; t=$3} END {print p+0, (t=="" ? "new" : t)}' "$peaks" 2>/dev/null || echo "0 new")
+    if [ "${outgrew:-0}" = 1 ]; then
+      { [ "$ckind" = over ] && [ "$cur" -ge "$want" ]; } && exit 0; rec="$want over"
+    elif [ "$ckind" = new ] || [ "$peak" -gt "$cur" ] || { [ "$ckind" = over ] && [ "$kind" = over ] && [ "$cur" = "$known" ]; }; then
+      rec="$peak held"                 # higher, or this run finished past the cap it outgrew
+    else exit 0; fi
     grep -v "^$key " "$peaks" 2>/dev/null > "$peaks.new"
     printf '%s %s %s %s %s\n' "$key" "$rec" "$(date +%F)" "$repo" "$(printf '%s' "$*" | tr '\n\t' '  ' | cut -c1-200)" >> "$peaks.new"
     mv "$peaks.new" "$peaks"

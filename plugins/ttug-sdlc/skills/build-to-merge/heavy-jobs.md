@@ -11,16 +11,16 @@ ttug-memcap <log> -- bash -c '<chained or env-prefixed command>'
 
 It needs no settings and no notes. Where several sessions share a machine, it caps the job's memory at a reservation and starts it at once when the machine has room for it. Sessions never ask each other for a go or wait on one. Where there is no systemd to cap with (a container, a cloud VM, macOS), it runs the command directly. Where systemd runs but can't cap, it stops rather than run the job uncapped.
 
-- **The reservation** is the most this command held on this machine in a run that exited 0, plus a quarter, at least 1G. `ttug-memcap` keeps those peaks itself, per repo and command, in `~/.local/state/ttug-memcap/peaks`; delete a line there to forget one. A command it has never seen gets half the room there is, and is measured. A job that outgrew its cap gets twice that cap next time, or all the room when that is still more.
+- **The reservation** is the most this command held on this machine in a run that exited 0, plus a quarter, at least 1G. `ttug-memcap` keeps those peaks itself, per repo and command, in `$XDG_STATE_HOME/ttug-memcap/peaks` (default `~/.local/state`); delete a line there to forget one. A command it has never seen gets half the room there is, and is measured. A job that outgrew its cap gets twice that cap next time, or all the room when that is still more.
 - **Room** means the machine, and any limit systemd sets on the user's slice, still has a fifth of its memory free after every running job grows to its reservation. The check and the start happen under one lock, so two sessions can't both take the last room.
 - **Memory** is what a job holds: its usage less reclaimable page cache, which fills any cap and is given back on demand. Under a cap, the log ends with `peak_MiB <n>`, the most it held, sampled each second.
 
 Read the outcome from its last stderr line starting `ttug-memcap:`, not from the exit code alone, since the command may exit 75 or 2 itself:
 
 - **`exit <rc>, peak <n>M held (<m>M with cache) of <r>M reserved, oom_kill <k>`:** the job ran; `<rc>` is the command's own exit code. With `oom_kill` above 0, the line ends with which kind:
-  - **`it outgrew its cap; the next run gets more`:** run it again.
+  - **`it outgrew its cap; the next run gets more`:** run it again. A failed run that held 90% of its cap or more ends the same way: a runtime that sizes itself from the cap (a JVM) may fail at its own limit first, so give it an explicit heap (`-Xmx`, `org.gradle.jvmargs`).
   - **`the machine ran out of memory, not this cap`:** something not run through `ttug-memcap` used it up. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
-- **`exit <rc>, ran directly (no systemd…)`:** nothing to cap with here; `<rc>` is the command's.
+- **`exit <rc>, ran directly (no systemd…)`:** nothing to cap with here (no systemd, or a cloud session's own VM); `<rc>` is the command's.
 - **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below). A job that outgrew all the room this machine has says so: hand it off, or report it.
 - **`setup: …`** or **`can't write log`** (exit 2): nothing ran. Fix the log path, or report the message.
 - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
