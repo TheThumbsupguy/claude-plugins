@@ -56,7 +56,7 @@ f=~/.claude/build-to-merge.local.md; [ -f "$f" ] && { echo "== machine file"; ca
 
 An untracked file is read from the main checkout's disk (a worktree does not have it); a committed one from `origin/<default>`, so a stale checkout cannot hide a fence and an unmerged edit cannot lift one. The fences found at the start hold for the whole run, whatever happens to the files after: a change cannot remove a fence and then merge itself past it.
 
-What the files say wins over this file, step by step. On machine limits (caps, ports, paths) the repo's local file wins over the machine file, and both win over the repo file; elsewhere the repo file wins. Either local file can add a fence, never remove one. A file may move a step (a play-test after the PR opens): its order wins too. A step none mentions uses the default below.
+What the files say wins over this file, step by step. On machine settings (ports, paths) the repo's local file wins over the machine file, and both win over the repo file; elsewhere the repo file wins. Either local file can add a fence, never remove one. A file may move a step (a play-test after the PR opens): its order wins too. A step none mentions uses the default below.
 
 ## The flow
 

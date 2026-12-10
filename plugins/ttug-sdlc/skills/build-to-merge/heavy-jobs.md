@@ -9,20 +9,20 @@ ttug-memcap <log> -- <command> [args...]
 ttug-memcap <log> -- bash -c '<chained or env-prefixed command>'
 ```
 
-It needs no settings and no notes. Where several sessions share a machine, it caps the job's memory at a reservation and starts it at once when the machine has room for it. Sessions never ask each other for a go or wait on one. Where it can't (no cgroup v2 or no systemd user session, such as a cloud VM or macOS), it runs the command directly.
+It needs no settings and no notes. Where several sessions share a machine, it caps the job's memory at a reservation and starts it at once when the machine has room for it. Sessions never ask each other for a go or wait on one. Where there is no systemd to cap with (a container, a cloud VM, macOS), it runs the command directly. Where systemd runs but can't cap, it stops rather than run the job uncapped.
 
-- **The reservation** is the most this command has held on this machine before, plus a quarter. `ttug-memcap` keeps those peaks itself, per repo and command. A command it has never seen gets half the room there is, and is measured.
-- **Room** means the machine still has a fifth of its memory free after every running job grows to its reservation. The check and the start happen under one lock, so two sessions can't both take the last room.
-- **Memory** is what a job holds: its usage less reclaimable page cache, which fills any cap and is given back on demand. The log ends with `peak_MiB <n>`, the most it held, sampled each second.
+- **The reservation** is the most this command held on this machine in a run that exited 0, plus a quarter, at least 1G. `ttug-memcap` keeps those peaks itself, per repo and command, in `~/.local/state/ttug-memcap/peaks`; delete a line there to forget one. A command it has never seen gets half the room there is, and is measured. A job that outgrew its cap gets twice that cap next time, or all the room when that is still more.
+- **Room** means the machine, and any limit systemd sets on the user's slice, still has a fifth of its memory free after every running job grows to its reservation. The check and the start happen under one lock, so two sessions can't both take the last room.
+- **Memory** is what a job holds: its usage less reclaimable page cache, which fills any cap and is given back on demand. Under a cap, the log ends with `peak_MiB <n>`, the most it held, sampled each second.
 
 Read the outcome from its last stderr line starting `ttug-memcap:`, not from the exit code alone, since the command may exit 75 or 2 itself:
 
-- **`exit <rc>, peak <n>M held (<m>M with cache) of <r>M reserved, oom_kill <k>`:** the job ran; `<rc>` is the command's own exit code.
-- **`exit <rc>, ran directly (<why>)`:** no admission here; `<rc>` is the command's.
-- **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below).
+- **`exit <rc>, peak <n>M held (<m>M with cache) of <r>M reserved, oom_kill <k>`:** the job ran; `<rc>` is the command's own exit code. With `oom_kill` above 0, the line ends with which kind:
+  - **`it outgrew its cap; the next run gets more`:** run it again.
+  - **`the machine ran out of memory, not this cap`:** something not run through `ttug-memcap` used it up. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
+- **`exit <rc>, ran directly (no systemd…)`:** nothing to cap with here; `<rc>` is the command's.
+- **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below). A job that outgrew all the room this machine has says so: hand it off, or report it.
 - **`setup: …`** or **`can't write log`** (exit 2): nothing ran. Fix the log path, or report the message.
-- **`exit 137` with `oom_kill` above 0 and the peak with cache at the reservation:** the job outgrew it. `ttug-memcap` now remembers twice that cap: run it again.
-- **`exit 137` with `oom_kill` above 0 and the peak with cache below it:** the machine ran out of memory outside the reservations, from something not run through `ttug-memcap`. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
 - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
 
 A process that outlives the command (a Gradle or Kotlin daemon) stays in the job's scope, and the reservation stays taken until it exits. Turn the daemon off for the job (`--no-daemon`), or stop it as part of the command.
@@ -35,7 +35,7 @@ When a heavy job finds no room, the owner may hand this run to a cloud session i
 - **The route:** commit and push, then the owner runs `claude --cloud "<prompt>"` in an interactive terminal (not a Bash call), from the worktree. Write the prompt for them to copy. It is the owner's new call, so it carries everything this run holds:
   - the build-to-merge call with its mode words (`admin`, "take to completion");
   - the branch, the step to continue at, and the fences;
-  - every line of a settings file the cloud can't read: a repo file not committed on `origin/<default>`, and the repo's local file, minus machine keys (`Ports:`, `Logs:`, `Browser:`, `Videos:`, `Rig:`);
+  - every line of a settings file the cloud can't read: a repo file not committed on `origin/<default>`, and the repo's local file, minus machine keys (`Ports:`, `Logs:`, `Browser:`, `Videos:`, `Rig:`, and the retired `Cap:`, `Heavy:` and `Peers:`);
   - an ask to write a plain `Cloud branch: claude/<slug>` line in the PR body, with no backticks or bold.
 - **Measured 2026-12-10 UTC, testbed PR #5:** the cloud session started at the pushed commit, on a branch of its own (`claude/<slug>`, listed as `origin/claude/<slug>` in its own clone), with the run's branch beside it. It opened the PR from the run's branch and ran to the merge. Desktop's "Continue in cloud" is not this route yet: the app refuses it from a WSL or SSH session ("Moving to the cloud is only available from a session on this computer, not an SSH or WSL session"), and from an `EnterWorktree` worktree it is unmeasured.
 - **Handing off:** stop this change's servers and watchers. Leave the worktree as clean-up.md step 5's first move says. Then this run stops for good: never push to the branch or touch the PR again.
