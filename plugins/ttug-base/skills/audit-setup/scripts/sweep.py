@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Mechanical half of ttug-base:audit-setup. Reads only; prints facts, never verdicts.
 
-usage: sweep.py --owner <github login> [--home <dir>] <repo dir>...
+usage: sweep.py --owner <github login> [--home <dir>] [--days <n>] <repo dir>...
+
+Lines numbered L1, L2, ... are leads: each needs a verdict. The rest is context.
 
 --home   the Claude config folder, or a checkout of its backup (default ~/.claude)
 --owner  repos of this GitHub owner are "own"; in any other, only untracked files are read
@@ -17,6 +19,7 @@ import time
 ap = argparse.ArgumentParser()
 ap.add_argument("--owner", required=True)
 ap.add_argument("--home", default=os.path.expanduser("~/.claude"))
+ap.add_argument("--days", type=int, default=14)
 ap.add_argument("repos", nargs="+")
 args = ap.parse_args()
 HOME = os.path.expanduser("~")
@@ -43,9 +46,18 @@ def read(path):
         return f.read()
 
 
-def section(title, lines, empty="none"):
+leads = 0
+
+
+def section(title, lines):
     print(f"\n## {title}")
-    print("\n".join(lines) if lines else empty)
+    print("\n".join(lines) if lines else "none")
+
+
+def lead_section(title, lines):
+    global leads
+    first, leads = leads + 1, leads + len(lines)
+    section(title, [f"L{i} {l}" for i, l in enumerate(lines, first)])
 
 
 repos, skipped = [], []
@@ -102,35 +114,58 @@ for r in repos:
         files += md(f"{r}/*.md") + local + md(f"{r}/docs/**/*.md") + md(f"{r}/plugins/**/*.md")
         files += [p for d in ("agents", "commands", "rules", "skills") for p in md(f"{r}/.claude/{d}/**/*.md")]
     else:
-        files += [p for p in local if not git(r, "ls-files", "--", p)]
-seen, uniq = set(), []
-for p in files:  # a symlinked settings file counts once, at its source
+        # untracked or ignored, so the owner's and not the team's; a nested worktree lists as a folder
+        others = git(r, "ls-files", "--others", "--", ".claude", "CLAUDE.local.md").splitlines()
+        files += [f"{r}/{o}" for o in others if o.endswith(".md") and os.path.isfile(f"{r}/{o}")]
+found = {}  # a symlinked settings file counts once, at its source; the folder it was found in resolves its links
+for p in files:
     real = os.path.realpath(p)
-    if real not in seen and "/history/" not in real and "/node_modules/" not in real:
-        seen.add(real)
-        uniq.append(real)
-files = uniq
+    if "/history/" not in real and "/node_modules/" not in real:
+        found.setdefault(real, set()).add(os.path.dirname(p))
+files = list(found)
 text = {p: read(p) for p in files}
 state = "read live" if LIVE else f"read from the copy at {short(CLAUDE)}" if os.path.isdir(CLAUDE) else "NOT REACHED"
 print(f"\n{len(files)} files read; the owner's ~/.claude: {state}")
 
 # --- build-to-merge keys side by side ----------------------------------------
-rows = {}
-for r in repos:
-    for name in ("build-to-merge.md", "build-to-merge.local.md"):
-        p = f"{r}/.claude/{name}"
-        if not os.path.exists(p) or (not own[r] and git(r, "ls-files", "--", p)):
-            continue
-        # only the form the skills read: a plain `Key: value` line above the first heading
-        keys = re.findall(r"^([A-Z][A-Za-z -]*(?: \([^)]*\))?): ", read(p).split("\n## ")[0], re.M)
-        rows[f"{os.path.basename(r)}/{name}"] = keys
-p = f"{CLAUDE}/build-to-merge.local.md"
-if os.path.exists(p):
-    rows["machine file"] = re.findall(r"^([A-Z][A-Za-z -]*):(?: |$)", read(p), re.M)
-section("Build-to-merge keys per file", [f"{k}: {', '.join(v) or '(no Key: value lines)'}" for k, v in rows.items()])
+KEY = r"([A-Z][A-Za-z-]*(?: [a-z]+){0,3})(?: \([^)]*\))?"
+machine_file = f"{CLAUDE}/build-to-merge.local.md"
+settings = {f"{os.path.basename(r)}/{n}": f"{r}/.claude/{n}" for r in repos
+            for n in ("build-to-merge.md", "build-to-merge.local.md") if os.path.exists(f"{r}/.claude/{n}")
+            and (own[r] or not git(r, "ls-files", "--", f"{r}/.claude/{n}"))}
+if os.path.exists(machine_file):
+    settings["machine file"] = machine_file
+# the keys and their defaults, from build-to-merge's own list: an owner's checkout of it, else the installed plugin
+lists = [p for r in repos if own[r] for p in glob.glob(f"{r}/plugins/*/skills/build-to-merge/settings.md")]
+lists += sorted(glob.glob(os.path.expanduser("~/.claude/plugins/**/skills/build-to-merge/settings.md"), recursive=True),
+                key=os.path.getmtime, reverse=True)
+defaults = {}
+if lists:
+    for row in re.findall(r"^\| `([A-Z][^`:(]*?)(?: \([^`]*)?:` \|(.*)\|$", read(lists[0]), re.M):
+        defaults[row[0]] = row[1].split("|")[-1].strip()
+rows, lines = {}, []
+for name, p in settings.items():
+    t = read(p)
+    # the form the skills read: a plain `Key: value` line; a repo file keeps them above its first heading
+    rows[name] = dict(re.findall(rf"^{KEY}: *(.*)$", t if p == machine_file else t.split("\n## ")[0], re.M))
+    for k in sorted(set(re.findall(rf"^\s*- (?:\*\*)?{KEY}:", t, re.M))):
+        if k in defaults and k not in rows[name]:
+            lines.append(f"{k} is written as a bullet, not as a key: {name}")
+    for k, v in rows[name].items():
+        if v and len(v.split()) == 1 and defaults.get(k, "").split(" ")[0] == v:
+            lines.append(f"{k}: {v} only repeats the default: {name}")
+kinds = {n: "local" if "local" in n or n == "machine file" else "repo" for n in rows}
+for k in sorted({k for v in rows.values() for k in v} if not defaults else set(defaults)):
+    has = [n for n in rows if k in rows[n]]
+    lacks = [n for n in rows if k not in rows[n] and has and kinds[n] == kinds[has[0]] and n != "machine file"]
+    if has and lacks and "machine file" not in has:
+        lines.append(f"{k} is set in {', '.join(has)}; not in {', '.join(lacks)}")
+section("Build-to-merge keys per file", [f"{n}: {', '.join(v) or '(no Key: value lines)'}" for n, v in rows.items()]
+        + ([] if lists else ["the list of keys and defaults was not found, so neither was checked"]))
+lead_section("Build-to-merge keys out of step", lines)
 
 # --- notes: names, indexes, links -------------------------------------------
-dirs = sorted({os.path.dirname(p) for p in files if os.path.basename(p) == "MEMORY.md"}
+dirs = sorted({os.path.dirname(p) for p in md(f"{CLAUDE}/projects/*/memory/*.md")}
               | {d for r in repos if own[r] for d in glob.glob(f"{r}/docs/notes")})
 notes = {os.path.basename(p)[:-3] for d in dirs for p in md(f"{d}/*.md")}
 lines = []
@@ -143,30 +178,40 @@ for d in dirs:
         b, t = os.path.basename(p)[:-3], read(p)
         if b in ("MEMORY", "README", "INDEX"):
             continue
-        m = re.search(r'^name:\s*"?([^"\n]+)', t, re.M)
-        if not t.startswith("---"):
+        front = re.match(r"---\n(.*?)\n---", t, re.S)
+        name = re.search(r"^name:\s*(.+?)\s*$", front.group(1), re.M) if front else None
+        if not front:
             lines.append(f"no frontmatter: {short(p)}")
-        elif not m or m.group(1).strip() != b:
+        elif not name:
+            lines.append(f"no name in its frontmatter: {short(p)}")
+        elif name.group(1).strip("\"'") != b:
             lines.append(f"name is not the file name: {short(p)}")
         if not re.fullmatch(r"[a-z0-9-]+", b):
             lines.append(f"file name not kebab-case: {short(p)}")
         if index and b not in itext:
             lines.append(f"not in its index: {short(p)}")
         lines += [f"dead [[{l}]]: {short(p)}" for l in sorted(set(re.findall(r"\[\[([^\]|#]+)", t))) if l not in notes]
-section("Notes and memories", lines)
+lead_section("Notes and memories", lines)
 
 # --- references that no longer resolve ---------------------------------------
 lines = []
 for p, t in text.items():
     for ref in sorted(set(re.findall(r"`(~/[^`\s<>*$…]+)`", t)) | set(re.findall(r"\]\((~?[^)#\s:<>]+\.md)", t))):
-        target = os.path.expanduser(ref) if ref.startswith("~") else os.path.join(os.path.dirname(p), ref)
-        if "..." in ref or ref.startswith("~/.cache/") or (ref.startswith("~") and not LIVE):
+        ref = re.sub(r":\d+(-\d+)?$", "", ref)
+        if "..." in ref or ref.startswith("~/.cache/"):
             continue
-        if not os.path.exists(re.sub(r":\d+(-\d+)?$", "", target)):
+        if ref.startswith("~/.claude/") and not LIVE and os.path.isdir(CLAUDE):
+            # only the kinds of file a backup holds can be missing from it
+            targets = [CLAUDE + ref[9:]] if re.match(r"~/\.claude/(rules|skills|bin|projects/[^/]+/memory)/", ref) else []
+        elif ref.startswith("~"):
+            targets = [os.path.expanduser(ref)] if LIVE else []
+        else:
+            targets = [os.path.join(d, ref) for d in found[p] | {os.path.dirname(p)}]
+        if targets and not any(os.path.exists(x) for x in targets):
             lines.append(f"missing {ref}: {short(p)}")
     for ref in sorted(set(re.findall(r"[\w./-]*(?:CLAUDE|SKILL|build-to-merge[\w.-]*)\.md:\d+", t))):
         lines.append(f"pins a line number, {ref}: {short(p)}")
-section("References", lines)
+lead_section("References", lines)
 
 # --- commands a cloud session refuses ----------------------------------------
 lines = []
@@ -175,7 +220,7 @@ for p, t in text.items():
     if hits:
         count = ", ".join(f"{h} x{hits.count(h)}" for h in sorted(set(hits)))
         lines.append(f"{short(p)}: {count}")
-section("GitHub GraphQL commands (cloud sessions refuse them)", lines)
+lead_section("GitHub GraphQL commands (cloud sessions refuse them)", lines)
 
 # --- the same sentence in two files -------------------------------------------
 where = {}
@@ -185,37 +230,44 @@ for p, t in text.items():
         if len(k) >= 70:
             where.setdefault(k, {}).setdefault(p, s.strip())
 dupes = [(k, v) for k, v in where.items() if len(v) > 1]
-section("Same sentence in more than one file",
-        [f"{' | '.join(short(p) for p in v)}: {next(iter(v.values()))[:140]}" for _, v in dupes])
+lead_section("Same sentence in more than one file",
+             [f"{' | '.join(short(p) for p in v)}: {next(iter(v.values()))[:140]}" for _, v in dupes])
 
 # --- machine leftovers, live folder only ----------------------------------------
 if LIVE:
     lines = []
+    names = branches | worktree_names
     for d in sorted(glob.glob(f"{HOME}/.cache/*-logs")):
-        kids = sorted(os.listdir(d))
-        if not any(os.path.isdir(f"{d}/{k}") for k in kids):
-            lines.append(f"{'loose files, no branch folder' if kids else 'empty'}: {short(d)}")
-            continue
+        kids = [k for k in sorted(os.listdir(d)) if os.path.isdir(f"{d}/{k}")]
+        if len(kids) < len(os.listdir(d)) or not kids:
+            lines.append(f"{'loose files beside the branch folders' if os.listdir(d) else 'empty'}: {short(d)}")
         for k in kids:
-            if k not in branches and k not in worktree_names:
+            if any(b.startswith(k + "/") for b in branches):  # <branch> with a slash nests: look one level down
+                kids += [f"{k}/{g}" for g in sorted(os.listdir(f"{d}/{k}")) if os.path.isdir(f"{d}/{k}/{g}")]
+            elif k not in names:
                 age = (time.time() - os.path.getmtime(f"{d}/{k}")) / 86400
                 lines.append(f"no branch or worktree named for it, {age:.0f} days old: {short(d)}/{k}")
-    section("Logs", lines)
-    used = "\n".join(text.values()) + "".join(read(p) for p in glob.glob(f"{CLAUDE}/bin/*") if os.path.isfile(p))
-    callers = [f"{CLAUDE}/settings.json", f"{HOME}/.bashrc", f"{HOME}/.profile", f"{HOME}/.zshrc"]
+    lead_section("Logs", lines)
+    callers = [f"{HOME}/{f}" for f in (".claude.json", ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile")]
+    callers += [p for d in [CLAUDE] + [f"{r}/.claude" for r in repos] for p in glob.glob(f"{d}/settings*.json")]
+    callers += [f"{r}/.mcp.json" for r in repos] + glob.glob(f"{CLAUDE}/bin/*")
     callers += glob.glob(f"{HOME}/.config/systemd/user/*.*") + glob.glob(f"{HOME}/Library/LaunchAgents/*.plist")
-    used += "".join(read(p) for p in callers if os.path.isfile(p))
-    lines = [f"{short(p)}" for p in sorted(glob.glob(f"{CLAUDE}/bin/*"))
-             if os.path.isfile(p) and len(re.findall(re.escape(os.path.basename(p)), used)) <= read(p).count(os.path.basename(p))]
-    section("Machine scripts nothing mentions", lines)
+    callers += [p for p in glob.glob(f"{CLAUDE}/skills/**/*", recursive=True) if not p.endswith(".md")]
+    used = dict(text)
+    used.update({p: read(p) for p in callers if os.path.isfile(p)})
+    cron = subprocess.run("crontab -l", shell=True, capture_output=True, text=True).stdout
+    lines = [f"{short(p)}" for p in sorted(glob.glob(f"{CLAUDE}/bin/*")) if os.path.isfile(p)
+             and os.path.basename(p) not in cron and not any(os.path.basename(p) in t for q, t in used.items() if q != p)]
+    lead_section("Machine scripts not mentioned in any file read (something else may still call one)", lines)
 else:
     section("Logs, and machine scripts nothing mentions", ["not checked: this is not the owner's machine"])
 
 # --- what changed lately: the first place to look for text left behind -----------
 lines = []
 for r in repos + ([CLAUDE] if HOME_IS_REPO and CLAUDE not in repos else []):
-    if r == CLAUDE or own.get(r):
-        log = git(r, "log", "--since=14 days ago", "--format=%h %cs %s", "-n", "8", "--extended-regexp",
-                  "--invert-grep", "--grep=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z")  # not automatic, time-stamped commits
+    if r == CLAUDE or own.get(r):  # not automatic, time-stamped commits
+        log = git(r, "log", f"--since={args.days} days ago", "--format=%h %cs %s", "--extended-regexp",
+                  "--invert-grep", "--grep=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z")
         lines += [f"{os.path.basename(r)} {l}" for l in log.splitlines()]
-section("Changed in the last 14 days", lines)
+section(f"Changed in the last {args.days} days", lines)
+print(f"\n{leads} leads")

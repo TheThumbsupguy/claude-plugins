@@ -23,17 +23,23 @@ Name every store this session can read, and every one it can't: an audit that sk
 python3 ${CLAUDE_SKILL_DIR}/scripts/sweep.py --owner <login> [--home <dir>] <repo dir>...
 ```
 
-It prints facts only: repo state, build-to-merge keys side by side, notes whose name or index is off, references that don't resolve, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions, and what changed in the last 14 days. A line there is a lead, not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
+It prints facts only. Lines numbered `L1`, `L2`, … are leads: settings keys out of step, notes whose name or index is off, references that don't resolve, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions. The rest is context: each repo's state, and every commit of the last 14 days (`--days` widens it). A lead is not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
 
 In a team repo it reads only the owner's untracked files. Never propose changes to a team's tracked files from here.
 
 ## 3. Judge
 
-Read the files behind the leads, then look for what a script can't see:
+One read of this much text finds a sample, not everything: two runs of this skill on one setup reported 6 and 7 findings and shared 3, and a lead the script had printed for both was missing from one report (measured 2026-12-11). So account for the work instead of listing what stood out. Keep a verdict file in the scratchpad, one line each, and don't report until every line is filled:
 
-- **Left behind by a change.** The most common kind. For each recent change to a plugin, a shared script or a workflow, name what it replaced (a key, a command, a step, a section, a folder) and search every store for the old way.
+- **Every lead,** by its number: `finding`, or `fine` and why in a few words. Leads with the same answer share a line.
+- **Every recent commit that replaced something** (a key, a command, a step, a section, a folder): the old way's words, and what searching every store for them found.
+- **Every build-to-merge file, rule, memory and machine skill,** by name: read whole, and checked against the list below.
+
+What a script can't see:
+
+- **Left behind by a change.** The most common kind: text that still tells a session to do it the old way, in the old words or others.
 - **The odd one out.** Where most repos do a thing one way, the one that doesn't: a key the others set (the list and its defaults: ttug-sdlc's build-to-merge `settings.md`), a missing section, another folder name. A key that only repeats the default is one too.
-- **A setting where its reader won't look.** For each key in that list, ask of every repo whether it has the fact at all. A file that holds it as prose, in a bullet or under a heading, while the key is unset leaves the skill that reads the key on its default, and nothing errors.
+- **A setting where its reader won't look.** A file that holds a fact as prose, in a bullet or under a heading, while the key for it is unset leaves the skill that reads the key on its default, and nothing errors.
 - **Described but gone.** A file that says what another file holds: open that file and check it still does.
 - **Two copies.** The same rule or fact in two stores, even in other words. Keep the copy at its source and point to it.
 - **Wrong store.** Where each kind of fact goes is the Brief style's auto-memory and copy rules; don't restate them in the report.
@@ -50,7 +56,9 @@ A deliberate exception with its reason written beside it is not an outlier.
 
 Nothing left after that: say "Clean", name the stores read and not reached, and stop. Don't fill a report with polish; a run that finds nothing is the goal.
 
-Otherwise, one table, the worst first: the outlier with its file, the pattern, the fix, and where the fix lands (a PR, a direct commit, this machine). Then one line for the stores not reached. Ask once which fixes to apply.
+Otherwise, one line with the counts (leads, findings, fine), then one table, the worst first: the outlier with its file, the pattern, the fix, and where the fix lands (a PR, a direct commit, this machine). Then one line for the stores not reached. Ask once which fixes to apply.
+
+**A thorough audit,** when the owner asks for one: run the skill a second time in a fresh session that is told nothing of the first (`claude -p "/ttug-base:audit-setup Report only, change nothing."`), and merge the two reports. Nearly the same list twice means little is left; little overlap means another run will find more. Say which it was. A second look in the same session mostly repeats the first.
 
 ## 5. Fix
 
@@ -62,3 +70,5 @@ On the owner's word, each by its repo's own flow:
 - **Deleting** a log, a memory or a script: only one the report named. Check first that no live session is using it.
 
 Then run the sweep again and confirm that each lead you fixed is gone.
+
+**Make the next run find it for sure.** A finding that came from reading, and that a script could have caught, is a gap in `sweep.py`: offer that check as a PR to the plugin's repo.
