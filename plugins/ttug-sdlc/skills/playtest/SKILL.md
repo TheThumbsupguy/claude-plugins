@@ -36,7 +36,7 @@ For each PR, read its body and title (`gh api repos/<owner>/<repo>/pulls/<n> -q 
 - `Play-test: nothing to play`: leave it off the checklist, and list it under "not played" with that reason.
 - No line (a PR from before the line existed, or one opened outside build-to-merge): add it with its title and "no notes: try what the title says".
 - A commit in the range with no PR: list it under "not played" by its subject.
-- Items the last play-test carried over (the note on its `playtested/*` tag, `git tag -l --format='%(contents)' "$BASE"`): add them again, marked carried over.
+- Items the last play-test carried over: the `Carried over:` line in its tag's body (`git tag -l --format='%(contents:body)' "$BASE"`; plain `%(contents)` also prints a signed tag's signature). Add them again, marked carried over.
 
 ## 3. The checklist issue
 
@@ -75,13 +75,14 @@ When the owner says the play-test is done:
 - **Tag the commit played**, append-only, never moved or forced:
 
   ```
-  git tag -a "playtested/$(date -u +%F)-$(git rev-parse --short "$HEAD_SHA")" "$HEAD_SHA" -m "Play-tested by the owner: <checklist issue URL>"
+  git tag -a "playtested/$(date -u +%F)-$(git rev-parse --short "$HEAD_SHA")" "$HEAD_SHA" \
+    -m "Play-tested by the owner: <checklist issue URL>" -m "Carried over: #<n> #<n>"
   git push origin "refs/tags/playtested/<that name>"
   ```
 
   Tag only on the owner's word that this commit is the new baseline, failures filed or not. Without it, the next play-test starts from the old tag again.
 
-- **Carry over** unticked items, with their PRs, into the note on the tag and the closing comment, so the next play-test lists them again.
+- **Carry over** unticked items: their PR numbers go in the tag's `Carried over:` line (leave the line out when there are none) and in the closing comment, so the next play-test lists them again.
 - **Close the checklist issue** with a one-line summary: passed, failed (with issue links), carried over.
 - **Clean up:** stop the server and any tunnel, then remove the worktree (`git worktree remove <path>`).
 
