@@ -33,6 +33,7 @@ Read the files behind the leads, then look for what a script can't see:
 
 - **Left behind by a change.** The most common kind. For each recent change to a plugin, a shared script or a workflow, name what it replaced (a key, a command, a step, a section, a folder) and search every store for the old way.
 - **The odd one out.** Where most repos do a thing one way, the one that doesn't: a key the others set (the list and its defaults: ttug-sdlc's build-to-merge `settings.md`), a missing section, another folder name. A key that only repeats the default is one too.
+- **A setting where its reader won't look.** For each key in that list, ask of every repo whether it has the fact at all. A file that holds it as prose, in a bullet or under a heading, while the key is unset leaves the skill that reads the key on its default, and nothing errors.
 - **Described but gone.** A file that says what another file holds: open that file and check it still does.
 - **Two copies.** The same rule or fact in two stores, even in other words. Keep the copy at its source and point to it.
 - **Wrong store.** Where each kind of fact goes is the Brief style's auto-memory and copy rules; don't restate them in the report.

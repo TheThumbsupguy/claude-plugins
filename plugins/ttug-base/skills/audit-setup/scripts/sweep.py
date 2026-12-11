@@ -35,7 +35,7 @@ def git(repo, *cmd):
 
 
 def short(path):
-    return path.replace(HOME, "~", 1) if path.startswith(HOME) else path
+    return "~" + path[len(HOME):] if path == HOME or path.startswith(HOME + os.sep) else path
 
 
 def read(path):
@@ -92,7 +92,9 @@ def md(pattern):
 
 files = md(f"{CLAUDE}/rules/**/*.md") + md(f"{CLAUDE}/build-to-merge*.md") + md(f"{CLAUDE}/build-to-merge/*.md")
 files += md(f"{CLAUDE}/CLAUDE.md") + md(f"{CLAUDE}/projects/*/memory/*.md")
-files += [p for p in md(f"{CLAUDE}/skills/**/*.md") if "/skills/synced/" not in p]
+HOME_IS_REPO = os.path.realpath(git(CLAUDE, "rev-parse", "--show-toplevel") or "/") == os.path.realpath(CLAUDE)
+# what the folder's own git ignores (skills synced from elsewhere) is not the owner's to edit
+files += [p for p in md(f"{CLAUDE}/skills/**/*.md") if not (HOME_IS_REPO and git(CLAUDE, "check-ignore", "--", p))]
 for r in repos:
     local = [p for p in (f"{r}/CLAUDE.local.md", f"{r}/.claude/build-to-merge.md", f"{r}/.claude/build-to-merge.local.md")
              if os.path.exists(p)]
@@ -117,15 +119,15 @@ rows = {}
 for r in repos:
     for name in ("build-to-merge.md", "build-to-merge.local.md"):
         p = f"{r}/.claude/{name}"
-        if not os.path.exists(p):
+        if not os.path.exists(p) or (not own[r] and git(r, "ls-files", "--", p)):
             continue
-        keys = re.findall(r"^(?:- )?(?:\*\*)?([A-Z][A-Za-z -]*(?: \([^)]*\))?):(?:\*\*)? ",
-                          read(p).split("\n## ")[0], re.M)  # keys sit above the first heading
+        # only the form the skills read: a plain `Key: value` line above the first heading
+        keys = re.findall(r"^([A-Z][A-Za-z -]*(?: \([^)]*\))?): ", read(p).split("\n## ")[0], re.M)
         rows[f"{os.path.basename(r)}/{name}"] = keys
 p = f"{CLAUDE}/build-to-merge.local.md"
 if os.path.exists(p):
     rows["machine file"] = re.findall(r"^([A-Z][A-Za-z -]*):(?: |$)", read(p), re.M)
-section("Build-to-merge keys per file", [f"{k}: {', '.join(v) or '(no keys)'}" for k, v in rows.items()])
+section("Build-to-merge keys per file", [f"{k}: {', '.join(v) or '(no Key: value lines)'}" for k, v in rows.items()])
 
 # --- notes: names, indexes, links -------------------------------------------
 dirs = sorted({os.path.dirname(p) for p in files if os.path.basename(p) == "MEMORY.md"}
@@ -158,7 +160,7 @@ lines = []
 for p, t in text.items():
     for ref in sorted(set(re.findall(r"`(~/[^`\s<>*$…]+)`", t)) | set(re.findall(r"\]\((~?[^)#\s:<>]+\.md)", t))):
         target = os.path.expanduser(ref) if ref.startswith("~") else os.path.join(os.path.dirname(p), ref)
-        if ref.startswith("~/.cache/") or (ref.startswith("~") and not LIVE):
+        if "..." in ref or ref.startswith("~/.cache/") or (ref.startswith("~") and not LIVE):
             continue
         if not os.path.exists(re.sub(r":\d+(-\d+)?$", "", target)):
             lines.append(f"missing {ref}: {short(p)}")
@@ -169,7 +171,7 @@ section("References", lines)
 # --- commands a cloud session refuses ----------------------------------------
 lines = []
 for p, t in text.items():
-    hits = re.findall(r"gh (?:issue|pr|repo view|project)(?: [a-z]+)?|gh api graphql", t)
+    hits = re.findall(r"\bgh (?:issue|project|pr|repo view)\b(?: [a-z]+)?|\bgh api graphql", t)
     if hits:
         count = ", ".join(f"{h} x{hits.count(h)}" for h in sorted(set(hits)))
         lines.append(f"{short(p)}: {count}")
@@ -204,13 +206,16 @@ if LIVE:
     callers += glob.glob(f"{HOME}/.config/systemd/user/*.*") + glob.glob(f"{HOME}/Library/LaunchAgents/*.plist")
     used += "".join(read(p) for p in callers if os.path.isfile(p))
     lines = [f"{short(p)}" for p in sorted(glob.glob(f"{CLAUDE}/bin/*"))
-             if len(re.findall(re.escape(os.path.basename(p)), used)) <= read(p).count(os.path.basename(p))]
+             if os.path.isfile(p) and len(re.findall(re.escape(os.path.basename(p)), used)) <= read(p).count(os.path.basename(p))]
     section("Machine scripts nothing mentions", lines)
+else:
+    section("Logs, and machine scripts nothing mentions", ["not checked: this is not the owner's machine"])
 
 # --- what changed lately: the first place to look for text left behind -----------
 lines = []
-for r in repos + ([CLAUDE] if git(CLAUDE, "rev-parse", "--git-dir") and CLAUDE not in repos else []):
+for r in repos + ([CLAUDE] if HOME_IS_REPO and CLAUDE not in repos else []):
     if r == CLAUDE or own.get(r):
-        log = git(r, "log", "--since=14 days ago", "--format=%h %cs %s", "-n", "8", "--invert-grep", "--grep=^Backup ")
+        log = git(r, "log", "--since=14 days ago", "--format=%h %cs %s", "-n", "8", "--extended-regexp",
+                  "--invert-grep", "--grep=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z")  # not automatic, time-stamped commits
         lines += [f"{os.path.basename(r)} {l}" for l in log.splitlines()]
 section("Changed in the last 14 days", lines)
