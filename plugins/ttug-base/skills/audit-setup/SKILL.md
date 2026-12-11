@@ -42,7 +42,7 @@ What a script can't see:
 - **The odd one out.** Where most repos do a thing one way, the one that doesn't: a key the others set (the list and its defaults: ttug-sdlc's build-to-merge `settings.md`), a missing section, another folder name. A key that only repeats the default is one too.
 - **A setting where its reader won't look.** A file that holds a fact as prose, in a bullet or under a heading, while the key for it is unset leaves the skill that reads the key on its default, and nothing errors.
 - **Described but gone.** A file that says what another file holds: open that file and check it still does.
-- **Two copies.** The same rule or fact in two stores, even in other words. Keep the copy at its source and point to it.
+- **Two copies.** The same rule or fact in two stores, even in other words. Keep the one at its source and delete the other, or cut it to a pointer. Updating both leaves two to drift.
 - **Wrong store.** Where each kind of fact goes is the Brief style's auto-memory and copy rules; don't restate them in the report.
 
 **Prove each finding** before reporting it: open both sides and quote the lines. A finding says what would go wrong if it stayed. Drop anything that fails one of these:

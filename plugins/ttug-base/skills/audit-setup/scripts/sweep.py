@@ -42,9 +42,18 @@ def short(path):
     return "~" + path[len(HOME):] if path == HOME or path.startswith(HOME + os.sep) else path
 
 
+unread = set()
+
+
 def read(path):
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+    except OSError:
+        unread.add(path)
+        return ""
 
 
 leads = 0
@@ -78,11 +87,14 @@ if not repos:
 
 
 def owner_of(repo):
-    m = re.search(r"[:/]([^/:]+)/[^/]+$", git(repo, "remote", "get-url", "origin"))
-    return m.group(1) if m else ""
+    remotes = git(repo, "remote").splitlines()
+    if not remotes:
+        return ""
+    m = re.search(r"[:/]([^/:]+)/[^/]+$", git(repo, "remote", "get-url", "origin" if "origin" in remotes else remotes[0]))
+    return m.group(1) if m else "unknown"
 
 
-# no origin: nobody else's, so the owner's
+# no remote at all: nobody else's, so the owner's
 own = {r: owner_of(r).lower() in ("", args.owner.lower()) for r in repos}
 
 # --- repos -----------------------------------------------------------------
@@ -99,7 +111,7 @@ for r in repos:
     has = [f for f in ("CLAUDE.md", "CLAUDE.local.md", ".claude/rules", ".claude/skills", ".claude/settings.json",
                        ".claude/settings.local.json", ".claude/build-to-merge.md", ".claude/build-to-merge.local.md")
            if os.path.exists(os.path.join(r, f))]
-    lines.append(f"{os.path.basename(r)} ({'team' if not own[r] else 'own' if owner_of(r) else 'own, no origin'}): {branch}, {dirty} uncommitted"
+    lines.append(f"{os.path.basename(r)} ({'team' if not own[r] else 'own' if owner_of(r) else 'own, no remote'}): {branch}, {dirty} uncommitted"
                  f"{', ' + track.group(0) if track else ''}; extra worktrees {len(trees) - 1}; "
                  f"other branches {[h for h in heads if h != branch]}; has {', '.join(has) or 'nothing'}")
 section("Repos", lines)
@@ -140,7 +152,8 @@ print(f"\n{len(files)} files read; the owner's ~/.claude: {state}")
 # --- build-to-merge keys side by side ----------------------------------------
 KEY = r"([A-Z][A-Za-z-]*(?: [a-z]+){0,3})(?: \([^)]*\))?"
 machine_file = f"{CLAUDE}/build-to-merge.local.md"
-settings = {f"{os.path.basename(r)}/{n}": f"{r}/.claude/{n}" for r in repos
+bases = [os.path.basename(r) for r in repos]
+settings = {f"{short(r) if bases.count(os.path.basename(r)) > 1 else os.path.basename(r)}/{n}": f"{r}/.claude/{n}" for r in repos
             for n in ("build-to-merge.md", "build-to-merge.local.md") if os.path.exists(f"{r}/.claude/{n}")
             and (own[r] or not git(r, "ls-files", "--", f"{r}/.claude/{n}"))}
 if os.path.exists(machine_file):
@@ -149,10 +162,14 @@ if os.path.exists(machine_file):
 lists = [p for r in repos if own[r] for p in glob.glob(f"{r}/plugins/*/skills/build-to-merge/settings.md")]
 lists += sorted(glob.glob(os.path.expanduser("~/.claude/plugins/**/skills/build-to-merge/settings.md"), recursive=True),
                 key=os.path.getmtime, reverse=True)
-defaults = {}
-if lists:
-    for row in re.findall(r"^\| `([A-Z][^`:(]*?)(?: \([^`]*)?:` \|(.*)\|$", read(lists[0]), re.M):
-        defaults[row[0]] = row[1].split("|")[-1].strip()
+defaults, has_default = {}, False
+for line in read(lists[0]).splitlines() if lists else []:
+    cells = [c.strip() for c in line.strip("| ").split(" | ")]
+    if cells[0] == "Key":
+        has_default = cells[-1] == "Default"  # the machine keys' table has none, only examples
+    m = re.match(r"`([A-Z][^`:(]*?)(?: \([^`]*)?:`$", cells[0])
+    if m:
+        defaults[m.group(1)] = re.split(r"[;(]| in a repo", cells[-1])[0].strip(" `") if has_default else ""
 rows, lines = {}, []
 for name, p in settings.items():
     t = read(p)
@@ -164,13 +181,13 @@ for name, p in settings.items():
     for k, v in rows[name].items():
         if defaults and k not in defaults:
             lines.append(f"{k} is not a key build-to-merge knows: {name}")
-        if v and len(v.split()) == 1 and defaults.get(k, "").split(" ")[0] == v:
+        if v and v.strip(" `") == defaults.get(k):
             lines.append(f"{k}: {v} only repeats the default: {name}")
 kinds = {n: "local" if n.endswith(".local.md") or n == "machine file" else "repo" for n in rows}
 for k in sorted({k for v in rows.values() for k in v} if not defaults else set(defaults)):
     has = [n for n in rows if k in rows[n]]
-    lacks = [n for n in rows if k not in rows[n] and has and kinds[n] == kinds[has[0]] and n != "machine file"]
-    if has and lacks and "machine file" not in has:
+    lacks = [n for n in rows if k not in rows[n] and kinds[n] in {kinds[h] for h in has} and n != "machine file"]
+    if has and lacks and "machine file" not in has:  # a key the machine file sets holds for every repo
         lines.append(f"{k} is set in {', '.join(has)}; not in {', '.join(lacks)}")
 section("Build-to-merge keys per file", [f"{n}: {', '.join(v) or '(no Key: value lines)'}" for n, v in rows.items()]
         + ([] if lists else ["the list of keys and defaults was not found, so neither was checked"]))
@@ -252,11 +269,13 @@ if MACHINE:
     for p in [f"{CLAUDE}/settings.json"] + [f"{r}/.claude/{n}" for r in repos for n in ("settings.json", "settings.local.json")
                                             if own[r] or not git(r, "ls-files", "--", f"{r}/.claude/{n}")]:
         rules = config(p).get("permissions") or {}
-        named = re.findall(r"mcp__(.+?)__", "\n".join(x for k in ("allow", "ask", "deny") for x in rules.get(k) or []))
+        named = [x.split("__")[1] for k in ("allow", "ask", "deny") for x in rules.get(k) or [] if x.startswith("mcp__")]
         # a plugin's, a claude.ai connector's or the app's own servers are in no file here
         lines += [f"a permission rule names {s}, a server in no config read: {short(p)}" for s in sorted(set(named))
                   if s not in servers and not re.match(r"plugin_|claude_ai_|ccd_|claude-", s)]
     lead_section("Permission rules for MCP servers", lines)
+else:
+    section("Permission rules for MCP servers", ["not checked: this is not the owner's machine"])
 
 # --- commands a cloud session refuses ----------------------------------------
 lines = []
@@ -319,4 +338,6 @@ for r in repos + ([CLAUDE] if HOME_IS_REPO and CLAUDE not in repos else []):
                   "--invert-grep", "--grep=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z")
         lines += [f"{os.path.basename(r)} {l}" for l in log.splitlines()]
 section(f"Changed in the last {args.days} days", lines)
+if unread:
+    section("Could not be read", [short(p) for p in sorted(unread)])
 print(f"\n{leads} leads")
