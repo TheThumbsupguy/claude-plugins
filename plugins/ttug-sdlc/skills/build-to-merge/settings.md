@@ -45,6 +45,18 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | :-- | :-- |
 | `Browser:` | `chrome-profile start e2e 9222` (drive-browser, on a machine whose `~/.claude/bin/ttug-browser-mcp` attaches to its own browser: the launcher and its port) |
 | `Videos:` | `~/.cache/<repo>-logs/<branch>/videos/` (video-evidence: raw videos only; frame sheets go where the repo keeps evidence) |
-| `Ports:` | `5173, 8081` |
+| `Ports:` | `main checkout 5173 · iPhone Metro 8090` (only ports something holds fixed; a worktree's server picks a free one, see One-instance resources) |
 | `Logs:` | `~/.cache/<repo>-logs/<branch>/` |
 | `Rig:` | `<path to the device-walk rig file>` |
+
+## One-instance resources
+
+Things that exist once, and how sessions share them without waiting on each other (#40). Measured 2026-12-11 UTC on a WSL2 box (mirrored networking, 31.7 GB host, a 20 GB VM).
+
+| Resource | Answer | How |
+| :-- | :-- | :-- |
+| **Ports** | Parallel | A worktree's dev server takes a port the OS picks at start: two `vite --port 0 --strictPort` started at once each printed a different free port, and Windows reached both at `localhost`. A tool that needs the port before it starts (Playwright's `webServer`) gets one the same way: `python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'`. `Ports:` names only a port something holds fixed: the main checkout's, a fixed URL's |
+| **Browser** | Parallel | Each session works in its own tab (`drive-browser`). The plugin's headless Chrome is the session's own; a machine launcher (`Browser:`) may share one Chrome per project folder, and a session then stops it only when no other live session uses it. Never two controllers on one Chrome |
+| **Emulator** | Parallel, admitted by the free memory where it runs | One per session (`device-walk`). An emulator on another OS (Windows, under WSL) is outside `ttug-memcap`'s reach: boot one only while that OS has the emulator's hold plus a fifth of its memory free. Measured: a Pixel 7 API 35 AVD set to 2 GB RAM held about 4 GB on Windows, and two booted and ran side by side. The WSL VM can still grow into that room up to its own cap. No emulator in a cloud session (no KVM, #47) |
+| **Phone** | Kept: one device | Used only for the rows an emulator cannot walk (a real card reader, the store build, real hardware); a session asks live peers before taking it |
+| **Play-test** | Kept: the owner's hands | What it plays is parallel: each PR's build on its own worktree port, so several can be played side by side. A run done in a cloud session is played from a local worktree of its branch: no route from the cloud VM to the owner's browser is known. A public tunnel (a quick Cloudflare tunnel) reaches any device but publishes the build, so it runs only on the owner's go; unmeasured from the cloud |

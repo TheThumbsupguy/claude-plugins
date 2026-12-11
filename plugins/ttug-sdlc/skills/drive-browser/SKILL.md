@@ -67,7 +67,7 @@ A script answer is a few hundred characters; a screenshot is an image to read. M
 ## Finish
 
 - Close the tabs you opened.
-- Stop the browser only if you started it, and only that one, by its profile. Killing by image name takes the owner's browser too. The server's own headless Chrome needs nothing: it goes when the session ends.
+- Stop the browser only if you started it and no other live session uses it, and only that one, by its profile. Killing by image name takes the owner's browser too. The server's own headless Chrome needs nothing: it goes when the session ends.
 - Delete a throwaway profile you created. A fresh Chrome profile is over 100 MB.
 - Report what you read and how: a value from a script, a snapshot, or a screenshot you looked at.
 
