@@ -4,7 +4,7 @@ TheThumbsupguy's Claude Code plugin marketplace (`thethumbsupguy`): `plugins/ttu
 
 ## Project memory
 
-Durable facts about this repo (decisions, lessons, gotchas) go in this file or `docs/`, by PR, not in auto-memory: auto-memory stays on one machine and never reaches cloud sessions. Machine-local config goes in the gitignored `CLAUDE.local.md` and `.claude/settings.local.json`.
+Durable facts about this repo go in this file or `docs/`, by PR. Machine-local config goes in the gitignored `CLAUDE.local.md` and `.claude/settings.local.json`.
 
 ## Public repo
 
