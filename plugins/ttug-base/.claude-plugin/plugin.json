@@ -1,5 +1,5 @@
 {
   "name": "ttug-base",
-  "description": "Base config that loads the same in local and cloud sessions: the Brief output style (writing and working rules), forced on when enabled, and a skill for reading another session's log.",
+  "description": "Base config that loads the same in local and cloud sessions: the Brief output style (writing and working rules), forced on when enabled, a skill for reading another session's log, and one that audits the owner's Claude setup across repos.",
   "author": { "name": "TheThumbsupguy" }
 }
