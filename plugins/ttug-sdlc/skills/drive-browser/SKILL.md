@@ -67,7 +67,7 @@ A script answer is a few hundred characters; a screenshot is an image to read. M
 ## Finish
 
 - Close the tabs you opened.
-- Stop the browser you started, or one a launcher shares between sessions, only when `list_pages` shows no tab of another session's, and only that one, by its profile. Killing by image name takes the owner's browser too. The server's own headless Chrome needs nothing: it goes when the session ends.
+- Stop the browser only if you started it, and only that one, by its profile. A Chrome a launcher shares between sessions is left running for the owner. Killing by image name takes the owner's browser too. The server's own headless Chrome needs nothing: it goes when the session ends.
 - Delete a throwaway profile you created. A fresh Chrome profile is over 100 MB.
 - Report what you read and how: a value from a script, a snapshot, or a screenshot you looked at.
 
