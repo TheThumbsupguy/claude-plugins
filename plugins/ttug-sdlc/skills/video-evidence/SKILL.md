@@ -76,4 +76,4 @@ No ffmpeg: install it from the system package manager. Do not download a static 
 
 ## Repo settings
 
-Keys from build-to-merge's `settings.md`: `Readout:` (the debug readout), `Videos:` (where raw videos go), `Ports:`. Frame sheets go where the repo keeps evidence: the step 5 check or the record names it. Which source to capture from comes from the step 5 check that calls for the video.
+Keys from build-to-merge's `settings.md`: `Readout:` (the debug readout), `Videos:` (where raw videos go), `Ports:` (fixed ports only: a worktree's dev server is on the port it printed when it started). Frame sheets go where the repo keeps evidence: the step 5 check or the record names it. Which source to capture from comes from the step 5 check that calls for the video.
