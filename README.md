@@ -32,6 +32,7 @@ Base config that loads the same in local and cloud sessions (cloud tested 2026-1
 
 - Output style **Brief**, forced on wherever the plugin is enabled (it forks the built-in Concise style) — the writing rules: lead with the result, short by default, say what a claim rests on, never infer a date or time, brevity on every surface. Plus working rules (prove the mechanism first, check the source, prefer native, and others).
 - `/ttug-base:read-session` — reads what another session did (prompt, each tool call, final report) with the native tool each side has: `RemoteTrigger`'s `get_run_log` from a local session, the built-in `claude-code-remote` tools from a cloud one, Desktop's session tools in Desktop. Outside Desktop's own tools, a local session is readable only with Remote Control on: Desktop's "Connect new sessions to Remote Control" setting, or `claude --remote-control` for a CLI session. The skill lists the routes measured and the ones untested.
+- `/ttug-base:audit-setup` — audits where the owner's Claude setup keeps things across all their repos (CLAUDE.md files, `~/.claude` rules, skills and auto-memory, notes, build-to-merge settings, leftover logs): duplicates, text a later change left behind, and the repo that breaks the others' pattern. A read-only sweep script finds leads, Claude proves each one, and nothing changes until the owner says so. It covers what the native `/doctor prompt-audit` doesn't. In a cloud session it audits the repos that session has and names what it couldn't reach.
 
 ## Updating
 
