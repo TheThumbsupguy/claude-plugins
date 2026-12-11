@@ -12,6 +12,8 @@ The agent drives everything: the phone, the backend, and any third party the fea
 
 The rig is one file of this machine's facts for this repo. The repo's untracked `.claude/build-to-merge.local.md` names its path as `Rig: <path>`; read it from the main checkout (a worktree does not have it), or use the copy build-to-merge already read. Read it first, and the memories it links when their row matters. No rig, or the rig does not cover something: stop and ask. Never guess a device, a backend or a credential route. When a walk learns something, update the rig (§6).
 
+**Which device.** The rig names it. On a machine where the emulator runs outside `ttug-memcap`'s reach (Windows, under WSL), it boots on the owner's go; the phone is taken on the owner's go, and only for the rows an emulator can't walk. Why: build-to-merge's `settings.md`, One-instance resources.
+
 ## 1. Plan — `plan`
 
 1. **Scope from the change, not from memory.** Read the issue's or spec's acceptance criteria, the PR body and the diff. List every user path the change adds or alters, plus paths it depends on that no device has proven yet (search earlier walks and reviews; say what you searched).

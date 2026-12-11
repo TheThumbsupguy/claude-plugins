@@ -45,6 +45,18 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | :-- | :-- |
 | `Browser:` | `chrome-profile start e2e 9222` (drive-browser, on a machine whose `~/.claude/bin/ttug-browser-mcp` attaches to its own browser: the launcher and its port) |
 | `Videos:` | `~/.cache/<repo>-logs/<branch>/videos/` (video-evidence: raw videos only; frame sheets go where the repo keeps evidence) |
-| `Ports:` | `5173, 8081` |
+| `Ports:` | `main checkout 5173` (only ports something holds fixed; a worktree's server picks a free one, see One-instance resources) |
 | `Logs:` | `~/.cache/<repo>-logs/<branch>/` |
 | `Rig:` | `<path to the device-walk rig file>` |
+
+## One-instance resources
+
+Things that exist once, and how sessions share them (#40). Measured 2026-12-11 UTC on a WSL2 box (mirrored networking, a 31.7 GB host, a VM capped at 20 GB).
+
+| Resource | Answer | How |
+| :-- | :-- | :-- |
+| **Ports** | Parallel, where nothing needs a fixed origin | A worktree's dev server takes a port the OS picks at start: two `vite --port 0 --strictPort` started at once each printed a different free port, and Windows reached both at `localhost`. Note the port it printed where clean-up and the owner will find it (the `Logs:` folder, and the play-test URL). A tool that needs the port before it starts (Playwright's `webServer`) gets one picked just before: `python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'`. That port is only likely still free, so such a run sets `reuseExistingServer: false`, and a taken port then fails it instead of testing another branch's server. A port changes the origin: saved browser state does not carry over, and a repo whose backend, sign-in or bundler allows only a fixed origin or port keeps a fixed port per worktree. `Ports:` names those fixed ports |
+| **Browser** | Parallel | Each session works in its own tab (`drive-browser`). The plugin's headless Chrome is the session's own. A machine launcher (`Browser:`) may give sessions in one project folder one shared Chrome, each with its own MCP server; a shared one is left running for the owner to stop. Never a Playwright CDP run on a Chrome an MCP server drives |
+| **Emulator** | Kept on the owner's go, on this box | It runs on Windows, outside the VM, so `ttug-memcap` can't admit it: from WSL it would count the VM's memory, not the host's. Measured: a Pixel 7 API 35 AVD set to 2 GB RAM held about 4 GB on Windows, and two booted and ran side by side with the VM at 5.4 GB; but Windows' own use was about 9.5 GB, so a VM grown to its 20 GB cap leaves room for none. Making emulators parallel needs admission that counts the host, plus a device, a serial and a bundler port per session (unmeasured). No emulator in a cloud session (no KVM, #47) |
+| **Phone** | Kept on the owner's go | One device, which the owner connects: used only for the rows an emulator can't walk (hardware an emulator lacks, a store build) |
+| **Play-test** | Kept: the owner's hands | What it plays is parallel: each PR's build on its own worktree port, so several can be played side by side. A run done in a cloud session is played from a local worktree of its branch: no route from the cloud VM to the owner's browser is known. A public tunnel (a quick Cloudflare tunnel) reaches any device but publishes the build, so it runs only on the owner's go; unmeasured from the cloud |
