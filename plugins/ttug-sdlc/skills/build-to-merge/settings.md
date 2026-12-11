@@ -43,7 +43,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 
 | Key | Example |
 | :-- | :-- |
-| `Browser:` | `chrome-profile start e2e 9222` (drive-browser: the launcher and its port) |
+| `Browser:` | `chrome-profile start e2e 9222` (drive-browser, on a machine whose `~/.claude/bin/ttug-browser-mcp` attaches to its own browser: the launcher and its port) |
 | `Videos:` | `~/.cache/<repo>-logs/<branch>/videos/` (video-evidence: raw videos only; frame sheets go where the repo keeps evidence) |
 | `Ports:` | `5173, 8081` |
 | `Logs:` | `~/.cache/<repo>-logs/<branch>/` |

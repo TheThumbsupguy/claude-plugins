@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# The plugin's `browser` MCP server (.mcp.json beside bin/): chrome-devtools-mcp over stdio,
+# for the drive-browser and video-evidence skills.
+#
+# A machine that drives a browser of its own (another OS's Chrome over a debug port, say)
+# puts an executable at ~/.claude/bin/ttug-browser-mcp, and this hands over to it. Anywhere
+# else, a cloud session included, the server launches its own headless Chrome: nothing to
+# install or set up there (Chrome and the server measured in the cloud, #38).
+set -euo pipefail
+
+hook="$HOME/.claude/bin/ttug-browser-mcp"
+if [ -x "$hook" ] && [ "$(readlink -f "$hook")" != "$(readlink -f "$0")" ]; then
+  exec "$hook" "$@"
+fi
+
+args=(--headless --isolated --viewport=960x540 --screenshotFormat=jpeg
+  --no-usage-statistics --no-performance-crux)
+# Chrome refuses to run as root without this; cloud sessions run as root.
+[ "$(id -u)" -eq 0 ] && args+=(--chromeArg=--no-sandbox)
+exec npx -y chrome-devtools-mcp@1.16.0 "${args[@]}" "$@"

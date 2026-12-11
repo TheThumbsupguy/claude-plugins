@@ -14,14 +14,14 @@ When the app exposes its state — a debug readout such as `window.__<name>`, a 
 **Hold keys, never tap.** Input that is polled once per frame can miss a press that goes down and up between two frames. Key down, wait, key up:
 
 - Playwright: `page.keyboard.down(code)` … `page.keyboard.up(code)`.
-- chrome-devtools-mcp: `press_key` only taps. The hold-and-sample script, and how to drive a page cheaply, are in `ttug-sdlc:drive-browser`.
+- The plugin's `browser` server (chrome-devtools-mcp): `press_key` only taps. The hold-and-sample script, and how to drive a page cheaply, are in `ttug-sdlc:drive-browser`.
 
 ## Capture
 
 | Source | How | Watch for |
 | :-- | :-- | :-- |
 | Android device | `adb shell screenrecord --time-limit 60 /sdcard/<step>.mp4` in the background just before the action. Stop it with `adb shell killall -INT screenrecord`, wait two seconds, then `adb pull` | The file is only finished when the recorder exits, and `killall` returns before that. It stops every recorder on the device. Delete the phone's copy at teardown |
-| Browser page, chrome-devtools-mcp | `screencast_start` with a `.webm` `filePath`, act, `screencast_stop` | Needs the server flag `--experimentalScreencast` and ffmpeg. **Always `.webm`.** `.mp4` — also the default when no path is given — uses an ffmpeg option that 6.1 lacks, and the server crashes with an empty file. A page that is not repainting also gives an empty file, with no error |
+| Browser page, the plugin's `browser` server | `screencast_start` with a `filePath`, act, `screencast_stop`. Use the path its reply names | The server's own recorder writes an AV1 `.mp4` whatever extension you ask for; ffmpeg 6.1 reads it (#38). A machine server started with `--experimentalScreencast` uses ffmpeg instead: there, **always `.webm`**, since its `.mp4` (also the default when no path is given) uses an ffmpeg option that 6.1 lacks and the server crashes with an empty file. A page that is not repainting gives an empty or still clip, with no error |
 | Playwright script | `browser.newContext({ recordVideo: { dir, size } })`; the webm is written when the context closes | Headless software rendering can run at a low frame rate. Connect over CDP to a real browser when timing matters. Playwright's bundled ffmpeg only writes webm; it cannot read mp4 |
 | The owner's own recording | Ask for the path and read it in place | Usually mp4, 30 fps |
 
