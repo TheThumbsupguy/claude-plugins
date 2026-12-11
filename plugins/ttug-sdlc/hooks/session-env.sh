@@ -5,7 +5,10 @@
 #
 # Bash runs CLAUDE_ENV_FILE before every command, and this hook runs again on resume and
 # compact, so the line adds the directory only when PATH lacks it.
-[ -n "${CLAUDE_ENV_FILE:-}" ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || exit 0
-dir="$CLAUDE_PLUGIN_ROOT/scripts"
-printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH="%s:$PATH" ;; esac\n' "$dir" "$dir" >>"$CLAUDE_ENV_FILE"
+if [ -z "${CLAUDE_ENV_FILE:-}" ] || [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  echo "ttug-sdlc: no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT; ttug-memcap is not on the PATH" >&2
+  exit 0
+fi
+q=$(printf %q "$CLAUDE_PLUGIN_ROOT/scripts")
+printf 'case ":$PATH:" in *:%s:*) ;; *) export PATH=%s:"$PATH" ;; esac\n' "$q" "$q" >>"$CLAUDE_ENV_FILE"
 exit 0
