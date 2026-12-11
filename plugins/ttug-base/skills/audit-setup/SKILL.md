@@ -13,7 +13,7 @@ Read-only until the owner answers the report.
 
 Name every store this session can read, and every one it can't: an audit that skipped a store must say so.
 
-- **Repos:** every git checkout beside this one (the folder that holds the owner's repos), or the repos this session was given. `gh api user -q .login` is the owner's login; where that read fails, take it from the owner's own repos' `origin`.
+- **Repos:** every git checkout beside this one (the folder that holds the owner's repos; the sweep skips linked worktrees), or the repos this session was given. `gh api user -q .login` is the owner's login; where that read fails, take it from the owner's own repos' `origin`.
 - **Machine files:** `~/.claude` on the owner's machine. In a cloud session (`CLAUDE_CODE_REMOTE` is `true`) that folder is the VM's, not the owner's: if a checkout holds a backup of it (`rules/`, `skills/`, `projects/*/memory/`), pass that as `--home`; otherwise report the machine files as not reached.
 - **A repo the owner has but this session doesn't**, such as a notes repo a CLAUDE.md names: list it as not reached. Whether a cloud session can clone a repo outside its environment is unmeasured.
 
@@ -29,7 +29,7 @@ In a team repo it reads only the owner's untracked files. Never propose changes 
 
 ## 3. Judge
 
-One read of this much text finds a sample, not everything: two runs of this skill on one setup reported 6 and 7 findings and shared 3, and a lead the script had printed for both was missing from one report (measured 2026-12-11). So account for the work instead of listing what stood out. Keep a verdict file in the scratchpad, one line each, and don't report until every line is filled:
+One read of this much text finds a sample, not everything: two runs on one setup, before this step existed, reported 6 and 7 findings and shared 3, and one report dropped a lead the script had printed (measured 2026-12-11). So account for the work instead of listing what stood out. Keep a verdict file in the scratchpad, one line each, and don't report until every line is filled:
 
 - **Every lead,** by its number: `finding`, or `fine` and why in a few words. Leads with the same answer share a line.
 - **Every recent commit that replaced something** (a key, a command, a step, a section, a folder): the old way's words, and what searching every store for them found.
@@ -58,7 +58,7 @@ Nothing left after that: say "Clean", name the stores read and not reached, and 
 
 Otherwise, one line with the counts (leads, findings, fine), then one table, the worst first: the outlier with its file, the pattern, the fix, and where the fix lands (a PR, a direct commit, this machine). Then one line for the stores not reached. Ask once which fixes to apply.
 
-**A thorough audit,** when the owner asks for one: run the skill a second time in a fresh session that is told nothing of the first (`claude -p "/ttug-base:audit-setup Report only, change nothing."`), and merge the two reports. Nearly the same list twice means little is left; little overlap means another run will find more. Say which it was. A second look in the same session mostly repeats the first.
+**A thorough audit,** when the owner asks for one: have a fresh subagent run this skill, told nothing of your findings, and merge the two reports, proving each finding only one of them has. A second look in the same context mostly repeats the first. Little overlap means another run will find more. Much overlap does not mean nothing is left: two runs share blind spots (measured 2026-12-11: two runs agreed on 8 of 10 findings, and both missed four that earlier runs had found).
 
 ## 5. Fix
 
