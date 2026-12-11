@@ -10,6 +10,7 @@ Lines numbered L1, L2, ... are leads: each needs a verdict. The rest is context.
 """
 import argparse
 import glob
+import json
 import os
 import re
 import subprocess
@@ -224,7 +225,38 @@ for p, t in text.items():
             lines.append(f"missing {ref}: {short(p)}")
     for ref in sorted(set(re.findall(r"[\w./-]*(?:CLAUDE|SKILL|build-to-merge[\w.-]*)\.md:\d+", t))):
         lines.append(f"pins a line number, {ref}: {short(p)}")
+    real_home = os.path.realpath(CLAUDE)
+    if "build-to-merge" in os.path.basename(p) or p.startswith((f"{real_home}/build-to-merge/", f"{real_home}/rules/")):  # read as instructions, so a moved line misleads
+        for ref in sorted(set(re.findall(r"[\w./-]+\.(?:[cm]?[jt]sx?|py|sh|ya?ml|json|sql):\d+(?:-\d+)?", t))):
+            lines.append(f"pins a line number, {ref}: {short(p)}")
 lead_section("References", lines)
+
+# --- permission rules for an MCP server that is gone ------------------------------
+
+
+def config(path):
+    try:
+        return json.loads(read(path))
+    except (OSError, ValueError):
+        return {}
+
+
+if MACHINE:
+    mine = config(f"{HOME}/.claude.json")
+    servers = set(mine.get("mcpServers") or {})
+    for project in (mine.get("projects") or {}).values():
+        servers |= set(project.get("mcpServers") or {})
+    for r in repos:
+        servers |= set(config(f"{r}/.mcp.json").get("mcpServers") or {})
+    lines = []
+    for p in [f"{CLAUDE}/settings.json"] + [f"{r}/.claude/{n}" for r in repos for n in ("settings.json", "settings.local.json")
+                                            if own[r] or not git(r, "ls-files", "--", f"{r}/.claude/{n}")]:
+        rules = config(p).get("permissions") or {}
+        named = re.findall(r"mcp__(.+?)__", "\n".join(x for k in ("allow", "ask", "deny") for x in rules.get(k) or []))
+        # a plugin's, a claude.ai connector's or the app's own servers are in no file here
+        lines += [f"a permission rule names {s}, a server in no config read: {short(p)}" for s in sorted(set(named))
+                  if s not in servers and not re.match(r"plugin_|claude_ai_|ccd_|claude-", s)]
+    lead_section("Permission rules for MCP servers", lines)
 
 # --- commands a cloud session refuses ----------------------------------------
 lines = []
@@ -260,6 +292,10 @@ if MACHINE:
             elif k not in names:
                 age = (time.time() - os.path.getmtime(f"{d}/{k}")) / 86400
                 lines.append(f"no branch or worktree named for it, {age:.0f} days old: {short(d)}/{k}")
+    loose = [p for p in glob.glob(f"{HOME}/.cache/*.log") if os.path.isfile(p)]
+    if loose:
+        lines.append(f"{len(loose)} loose .log files in ~/.cache, the newest "
+                     f"{(time.time() - max(map(os.path.getmtime, loose))) / 86400:.0f} days old")
     lead_section("Logs", lines)
     callers = [f"{HOME}/{f}" for f in (".claude.json", ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile")]
     callers += [p for d in [OWN_CLAUDE] + [f"{r}/.claude" for r in repos] for p in glob.glob(f"{d}/settings*.json")]

@@ -1,6 +1,7 @@
 ---
 name: audit-setup
 description: Audits where the owner's Claude setup keeps things, across all their repos at once — CLAUDE.md files, `~/.claude` rules, skills and auto-memory, private notes, build-to-merge settings, leftover logs and worktrees — for duplicates, text a later change left behind, and the one repo that breaks the pattern the others follow. Reports first, fixes on the owner's word, and says "clean" when nothing matters. Use when the owner says "audit our setup", "audit our rules and memories", "deduplicate" or "streamline" their Claude files, and after a plugin or workflow change that several repos follow. For the wording of one repo's instruction files, the native `/doctor prompt-audit` is enough.
+effort: max
 ---
 
 # Audit the setup
@@ -23,13 +24,13 @@ Name every store this session can read, and every one it can't: an audit that sk
 python3 ${CLAUDE_SKILL_DIR}/scripts/sweep.py --owner <login> [--home <dir>] <repo dir>...
 ```
 
-It prints facts only. Lines numbered `L1`, `L2`, … are leads: settings keys out of step, notes whose name or index is off, references that don't resolve, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions. The rest is context: each repo's state, and every commit of the last 14 days (`--days` widens it). A lead is not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
+It prints facts only. Lines numbered `L1`, `L2`, … are leads: settings keys out of step, notes whose name or index is off, references that don't resolve, permission rules for an MCP server that is gone, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions. The rest is context: each repo's state, and every commit of the last 14 days (`--days` widens it). A lead is not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
 
 In a team repo it reads only the owner's untracked files. Never propose changes to a team's tracked files from here.
 
 ## 3. Judge
 
-One read of this much text finds a sample, not everything: two runs on one setup, before this step existed, reported 6 and 7 findings and shared 3, and one report dropped a lead the script had printed (measured 2026-12-11). So account for the work instead of listing what stood out. Keep a verdict file in the scratchpad, one line each, and don't report until every line is filled:
+One read of this much text finds a sample, not everything. Measured 2026-12-11 on one setup, two fresh runs each: without this step, 6 and 7 findings at `high` effort, 3 of them shared, and 14 and 13 at `max`, 9 shared; with this step, at `high`, 11 and 8, 8 shared. Effort finds what takes reading; the leads and their verdicts make what a script can list dependable. The skill uses both, hence its `effort: max`. So account for the work instead of listing what stood out. Keep a verdict file in the scratchpad, one line each, and don't report until every line is filled:
 
 - **Every lead,** by its number: `finding`, or `fine` and why in a few words. Leads with the same answer share a line.
 - **Every recent commit that replaced something** (a key, a command, a step, a section, a folder): the old way's words, and what searching every store for them found.
@@ -58,7 +59,7 @@ Nothing left after that: say "Clean", name the stores read and not reached, and 
 
 Otherwise, one line with the counts (leads, findings, fine), then one table, the worst first: the outlier with its file, the pattern, the fix, and where the fix lands (a PR, a direct commit, this machine). Then one line for the stores not reached. Ask once which fixes to apply.
 
-**A thorough audit,** when the owner asks for one: have a fresh subagent run this skill, told nothing of your findings, and merge the two reports, proving each finding only one of them has. A second look in the same context mostly repeats the first. Little overlap means another run will find more. Much overlap does not mean nothing is left: two runs share blind spots (measured 2026-12-11: two runs agreed on 8 of 10 findings, and both missed four that earlier runs had found).
+**A thorough audit,** when the owner asks for one: have a fresh subagent run this skill, told nothing of your findings, and merge the two reports, proving each finding only one of them has. A second look in the same context mostly repeats the first. Little overlap means another run will find more. Much overlap does not mean nothing is left: two runs share blind spots (the two runs above that shared all 8 of the shorter list both missed findings other runs had made).
 
 ## 5. Fix
 
