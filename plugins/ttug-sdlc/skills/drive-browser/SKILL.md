@@ -15,7 +15,7 @@ For looking at a running page yourself. A case you will want to run again belong
 
 ## Your own tab
 
-Open a tab with `new_page` (it needs a `url`; `background: true` keeps it from taking the front). A browser that throttles background tabs runs one at a frame or two a second, and the hold script below then reads nothing: its `perSecond` says so. Then bring the tab to the front, or start the browser with background throttling off. It returns a list of every tab in the browser: yours is the line marked `[selected]`. Keep that id and pass it as `pageId` on every call. Other agents may be working in the same browser: do not navigate, select or close a tab you did not open. Ids change whenever the server reconnects or the browser restarts, and the tool says so. After a reconnect find your tab again by its URL in `list_pages`; after a restart it is gone, so open a new one.
+Open a tab with `new_page` (it needs a `url`; `background: true` keeps it from taking the front). It returns a list of every tab in the browser: yours is the line marked `[selected]`. Keep that id and pass it as `pageId` on every call. Other agents may be working in the same browser: do not navigate, select or close a tab you did not open. Ids change whenever the server reconnects or the browser restarts, and the tool says so. After a reconnect find your tab again by its URL in `list_pages`; after a restart it is gone, so open a new one. A browser that throttles background tabs runs one at a frame or two a second, and the hold script below then reads nothing: its `perSecond` says so. Then bring the tab to the front, or start the browser with background throttling off.
 
 ## Read the cheapest thing that answers the question
 
