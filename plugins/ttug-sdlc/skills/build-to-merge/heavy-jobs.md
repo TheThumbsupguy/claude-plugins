@@ -24,6 +24,7 @@ Read the outcome from its last stderr line starting `ttug-memcap:`, not from the
 - **`no room: …`** (exit 75): nothing started. Don't wait: do the steps that need no heavy job, then try again, or hand the run to a cloud session (below). A job that outgrew all the room this machine has says so: hand it off, or report it.
 - **`setup: …`** or **`can't write log`** (exit 2): nothing ran. Fix the log path, or report the message.
 - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
+- **`command not found` for ttug-memcap** (exit 127, a message from bash, not one of its own lines): the plugin's SessionStart hook did not put its `scripts/` on the PATH. Nothing ran. Never run the job without it: report it, and say so in the final report.
 
 A process that outlives the command (a Gradle or Kotlin daemon) stays in the job's scope, and the reservation stays taken until it exits. Turn the daemon off for the job (`--no-daemon`), or stop it as part of the command.
 
