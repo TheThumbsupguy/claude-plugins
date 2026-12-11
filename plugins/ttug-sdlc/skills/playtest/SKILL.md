@@ -75,7 +75,7 @@ Give the owner the issue's link. They tick items off from any device, or tell yo
 - The build is a heavy job: through `ttug-memcap` (build-to-merge's `heavy-jobs.md`).
 - Serve it with the repo's own command for a played build (its preview script, else its dev server; ask the owner when neither is clear), on a port the OS picks (One-instance resources, Ports). Note the URL in the checklist issue.
 - Play from another device: the quick tunnel, only on the owner's go, checked as `settings.md`'s Play-test row says. Stop it when the play-test ends.
-- A repo whose play needs a device (a phone app): the build goes on the device the rig names, as `ttug-sdlc:device-walk` says, and the owner plays it there.
+- A repo whose play needs a device (a phone app): the build goes on the device the rig names, taken as `ttug-sdlc:device-walk` says (a test phone with the `Phone:` command, so no walk takes it mid-play), and the owner plays it there. Give it back when the play-test ends.
 
 ## 5. Verdicts
 
