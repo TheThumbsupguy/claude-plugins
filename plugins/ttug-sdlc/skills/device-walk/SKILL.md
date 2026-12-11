@@ -12,7 +12,7 @@ The agent drives everything: the phone, the backend, and any third party the fea
 
 The rig is one file of this machine's facts for this repo. The repo's untracked `.claude/build-to-merge.local.md` names its path as `Rig: <path>`; read it from the main checkout (a worktree does not have it), or use the copy build-to-merge already read. Read it first, and the memories it links when their row matters. No rig, or the rig does not cover something: stop and ask. Never guess a device, a backend or a credential route. When a walk learns something, update the rig (§6).
 
-**Which device.** The rig names it. Where the emulator runs outside `ttug-memcap`'s reach (Windows, under WSL), the machine has one, taken in turn without asking with the command its machine file names; the phone is taken on the owner's go, and only for the rows an emulator can't walk. How: build-to-merge's `settings.md`, One-instance resources.
+**Which device.** The rig names it. Where the emulator runs outside `ttug-memcap`'s reach (Windows, under WSL), the machine has one, taken in turn without asking: run the `Emulator:` command from the machine file (`~/.claude/build-to-merge.local.md`) with the rig's AVD, and keep the serial and PID it prints. The phone is taken on the owner's go, and only for the rows an emulator can't walk. How: build-to-merge's `settings.md`, One-instance resources.
 
 ## 1. Plan — `plan`
 
@@ -30,7 +30,7 @@ Show the owner the phases and the "not walked" list before a phase that writes a
 2. **Build and install** per the rig. Prove the install by the package's `lastUpdateTime` (`dumpsys package`), never by the installer's exit code.
 3. **Per step:** act on the phone → `screencap` → read the external system and the server → record the row in `<record folder>/evidence/device/<date>/RESULTS.md`, never in the worktree (pass or fail · screenshot path · the readings). A screenshot is the truth when a `uiautomator dump` disagrees. A step whose result unfolds over time (submit → loading → navigation, a sync, a reported flash) gets a video, since screenshots miss a screen that lasts under 2 s; it is read as frame sheets with `ttug-sdlc:video-evidence`; the repo settings name where videos go.
 4. **On a failure:** stop the phase, keep the state, report it with its evidence. Never re-run a step until it passes without saying so: a flaky pass is a finding.
-5. **Teardown** as planned, the video on the phone included, and stop an emulator the walk took (`adb -s <serial> emu kill`); list anything that could not be removed. A phase stopped on a failure keeps its emulator only with its serial written in `RESULTS.md`, so a resume knows it as its own.
+5. **Teardown** as planned, the video on the phone included; list anything that could not be removed. Stop an emulator the walk took, a failed phase's too, with the rig's adb (`<adb> -s <serial> emu kill`), and check that its PID is gone: the machine has one, and a resume takes it again.
 
 ## 3. Driving rules
 
