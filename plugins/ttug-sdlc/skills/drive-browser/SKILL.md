@@ -9,13 +9,13 @@ For looking at a running page yourself. A case you will want to run again belong
 
 ## Before the first call
 
-- **The tools may not be there.** A session whose chrome-devtools server failed to start shows no error; the tools are just missing. Look for them before planning around them, and say so if they are absent.
-- **Connect-only setups need a browser first.** When the server attaches to a running Chrome over a debug port, start that Chrome with the machine's launcher — the repo or machine settings name it. Never attach to, or close, the owner's everyday browser.
+- **The tools are this plugin's `browser` server** (`mcp__plugin_ttug-sdlc_browser__*`, chrome-devtools-mcp). A server that failed to start shows no error; the tools are just missing. Look for them before planning around them, and say so if they are absent.
+- **Which browser it drives.** By default the server launches its own headless Chrome: nothing to start, and in a cloud session that is the case (software WebGL at 60 fps; a game's readouts matched a local Chrome's, #38). A machine with a launcher of its own at `~/.claude/bin/ttug-browser-mcp` (under `CLAUDE_CONFIG_DIR` when that is set) attaches to that machine's browser instead: start that browser first with the launcher the settings name (`Browser:`). Never attach to, or close, the owner's everyday browser.
 - **One controller per browser.** The MCP server and a Playwright run connected over CDP to the same Chrome hang each other, with no error. Run one, then the other.
 
 ## Your own tab
 
-Open a tab with `new_page` (it needs a `url`; `background: true` keeps it from taking the front). It returns a list of every tab in the browser: yours is the line marked `[selected]`. Keep that id and pass it as `pageId` on every call. Other agents may be working in the same browser: do not navigate, select or close a tab you did not open. Ids change whenever the server reconnects or the browser restarts, and the tool says so. After a reconnect find your tab again by its URL in `list_pages`; after a restart it is gone, so open a new one.
+Open a tab with `new_page` (it needs a `url`; `background: true` keeps it from taking the front). It returns a list of every tab in the browser: yours is the line marked `[selected]`. Keep that id and pass it as `pageId` on every call. Other agents may be working in the same browser: do not navigate, select or close a tab you did not open. Ids change whenever the server reconnects or the browser restarts, and the tool says so. After a reconnect find your tab again by its URL in `list_pages`; after a restart it is gone, so open a new one. A browser that throttles background tabs runs one at a frame or two a second, and the hold script below then reads nothing: its `perSecond` says so. Then bring the tab to the front, or start the browser with background throttling off.
 
 ## Read the cheapest thing that answers the question
 
@@ -67,10 +67,10 @@ A script answer is a few hundred characters; a screenshot is an image to read. M
 ## Finish
 
 - Close the tabs you opened.
-- Stop the browser only if you started it, and only that one, by its profile. Killing by image name takes the owner's browser too.
+- Stop the browser only if you started it, and only that one, by its profile. Killing by image name takes the owner's browser too. The server's own headless Chrome needs nothing: it goes when the session ends.
 - Delete a throwaway profile you created. A fresh Chrome profile is over 100 MB.
 - Report what you read and how: a value from a script, a snapshot, or a screenshot you looked at.
 
 ## Repo and machine settings
 
-Keys from build-to-merge's `settings.md`: `Browser:` (the launcher and its port), `Readout:` (the app's debug readout), `Ports:` (the dev server). A readout such as `window.__game.debug()` replaces the whole `window.__app.state()` call in the script above.
+Keys from build-to-merge's `settings.md`: `Browser:` (the machine's browser launcher and its port, where `~/.claude/bin/ttug-browser-mcp` attaches to that browser), `Readout:` (the app's debug readout), `Ports:` (the dev server). A readout such as `window.__game.debug()` replaces the whole `window.__app.state()` call in the script above.

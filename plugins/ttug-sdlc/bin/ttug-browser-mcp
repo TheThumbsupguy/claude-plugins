@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# The plugin's `browser` MCP server (.mcp.json beside bin/): chrome-devtools-mcp over stdio,
+# for the drive-browser and video-evidence skills.
+#
+# A machine that drives a browser of its own (another OS's Chrome over a debug port, say)
+# puts an executable at ~/.claude/bin/ttug-browser-mcp, and this hands over to it. Anywhere
+# else, a cloud session included, the server launches its own headless Chrome. It needs node
+# (npx) and Google Chrome, both already in the cloud image (measured, #38).
+set -euo pipefail
+
+hook="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/ttug-browser-mcp"
+if [ -z "${TTUG_BROWSER_MCP_HANDOFF:-}" ] && [ -x "$hook" ] &&
+  [ "$(readlink -f "$hook")" != "$(readlink -f "$0")" ]; then
+  # Set so a launcher that ends by running this script again gets the headless server,
+  # not another hand-over.
+  export TTUG_BROWSER_MCP_HANDOFF=1
+  exec "$hook" "$@"
+fi
+
+# MCP servers start without a login shell, so a node installed with nvm is not on PATH.
+if ! command -v npx >/dev/null 2>&1 && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
+  # shellcheck disable=SC1091
+  . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" --no-use && { nvm use --silent default || nvm use --silent node; } >/dev/null || true
+fi
+
+args=(--headless --isolated --viewport=960x540 --screenshotFormat=jpeg
+  --no-usage-statistics --no-performance-crux
+  # File tools (screenshots, recordings, uploads) reach only these: the project, the cache where
+  # repos keep videos, and temp (the server's default is temp only).
+  --workspace="$PWD" --workspace="${XDG_CACHE_HOME:-$HOME/.cache}" --workspace="${TMPDIR:-/tmp}"
+  # An idle browser closes; the next tool call starts it again.
+  --idleTimeout=15m)
+# Chrome refuses to run as root without this; cloud sessions run as root.
+[ "$(id -u)" -eq 0 ] && args+=(--chromeArg=--no-sandbox)
+# The server finds Chrome by its install channel; a Chrome elsewhere is named by CHROME_PATH.
+[ -n "${CHROME_PATH:-}" ] && [ -x "$CHROME_PATH" ] && args+=(--executablePath="$CHROME_PATH")
+exec npx -y chrome-devtools-mcp@1.16.0 "${args[@]}" "$@"
