@@ -6,7 +6,8 @@
 # Bash runs CLAUDE_ENV_FILE before every command, and this hook runs again on resume and
 # compact, so the line adds the directory only when PATH lacks it.
 if [ -z "${CLAUDE_ENV_FILE:-}" ] || [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
-  echo "ttug-sdlc: no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT; ttug-memcap is not on the PATH" >&2
+  # On stdout, so the session reads it at start rather than at its first heavy job.
+  echo "ttug-sdlc: no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT, so ttug-memcap is not on the PATH: report it before any heavy job, never run one without it."
   exit 0
 fi
 q=$(printf %q "$CLAUDE_PLUGIN_ROOT/scripts")
