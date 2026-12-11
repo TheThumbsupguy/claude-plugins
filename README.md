@@ -23,6 +23,7 @@ Agentic SDLC tooling.
 - `browser` — the plugin's own MCP server (chrome-devtools-mcp), started wherever the plugin is enabled. It launches its own headless Chrome, so browser checks need no setup where node and Google Chrome are installed, as in a cloud session (measured, #38). A machine that drives a browser of its own puts a launcher at `~/.claude/bin/ttug-browser-mcp`, and the server hands over to it.
 - `/ttug-sdlc:drive-browser` — drives a real browser page through the plugin's `browser` server to check a change: your own tab, the cheapest read that answers the question (script, then snapshot, then screenshot), held keys for games, nothing left behind.
 - `/ttug-sdlc:device-walk` — walks a change on an Android phone or emulator over adb, checking each step on the phone and in the backend or third party. Plan, run, report, resume; the machine's facts come from a rig file the repo settings name.
+- `/ttug-sdlc:playtest` — the owner's bulk play-test, off the merge path: builds and serves the default branch once, turns the `Play-test:` lines of every PR merged since the last `playtested/*` tag into a checklist issue, files a linked issue per failure, and tags the commit played. A repo opts in with `Play-test: bulk`.
 - `/ttug-sdlc:video-evidence` — records what a change does on screen (Android device, browser page, Playwright run) and reads it back as numbered frame sheets. Numbers first, video for visual questions. The consuming repo's settings name where videos go.
 
 ### ttug-base
