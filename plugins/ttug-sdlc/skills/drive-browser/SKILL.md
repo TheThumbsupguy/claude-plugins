@@ -10,7 +10,7 @@ For looking at a running page yourself. A case you will want to run again belong
 ## Before the first call
 
 - **The tools are this plugin's `browser` server** (`mcp__plugin_ttug-sdlc_browser__*`, chrome-devtools-mcp). A server that failed to start shows no error; the tools are just missing. Look for them before planning around them, and say so if they are absent.
-- **Which browser it drives.** By default the server launches its own headless Chrome: nothing to start, and in a cloud session that is the case (software WebGL at 60 fps; a game's readouts matched a local Chrome's, #38). A machine with a launcher of its own at `~/.claude/bin/ttug-browser-mcp` attaches to that machine's browser instead: start that browser first with the launcher the settings name (`Browser:`). Never attach to, or close, the owner's everyday browser.
+- **Which browser it drives.** By default the server launches its own headless Chrome: nothing to start, and in a cloud session that is the case (software WebGL at 60 fps; a game's readouts matched a local Chrome's, #38). A machine with a launcher of its own at `~/.claude/bin/ttug-browser-mcp` (under `CLAUDE_CONFIG_DIR` when that is set) attaches to that machine's browser instead: start that browser first with the launcher the settings name (`Browser:`). Never attach to, or close, the owner's everyday browser.
 - **One controller per browser.** The MCP server and a Playwright run connected over CDP to the same Chrome hang each other, with no error. Run one, then the other.
 
 ## Your own tab
