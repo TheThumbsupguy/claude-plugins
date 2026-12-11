@@ -32,7 +32,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `Code tour:` | 6b | `on` | off |
 | `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
-| `Play-test:` | 7 | `bulk` (the owner plays merged changes in bulk with `ttug-sdlc:playtest`; each PR body gets a `Play-test:` line) | none: a play-test, if any, is a step 5 check the repo names |
+| `Play-test:` | 7 | `bulk` (the owner plays merged changes in bulk with `ttug-sdlc:playtest`; each PR body gets a `Play-test:` line; replaces a fenced step 5 play-test, whose line is removed) | none: a play-test, if any, is a step 5 check the repo names |
 | `Merge:` | 8 | `ask`, `straight after green CI`, or `second approver · fence: <who>` | straight after green CI in a repo the owner owns; `ask` in any other |
 | `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit` | not allowed |
 | `Record:` | 9 | `follow-ups updated` | none |

@@ -5,44 +5,47 @@ description: Runs the owner's bulk play-test of a repo's default branch, off the
 
 # Play-test
 
-The owner plays many merged changes at once, instead of one fenced play-test per PR. Merges don't wait for the owner: build-to-merge's step 5 keeps its automated check, and each PR records what to try in its `Play-test:` line (build-to-merge's PR body). This skill collects those lines for the owner. A repo opts in with `Play-test: bulk` in its repo file (build-to-merge's `settings.md`).
+The owner plays many merged changes at once, instead of one fenced play-test per PR. Merges don't wait for the owner: build-to-merge's step 5 keeps its automated check, and each PR records what to try in its `Play-test:` line (build-to-merge's PR body). This skill collects those lines for the owner. A repo opts in with `Play-test: bulk` in its repo file (build-to-merge's `settings.md`), which replaces a fenced step 5 play-test: remove that line, or its fence still holds every PR.
 
-Run it in a local session, where the owner can reach the build. A cloud session can prepare the checklist, but nothing it serves is reachable (`settings.md`, One-instance resources, Play-test).
+It runs the same in a local or a cloud session. One step differs: nothing a cloud session serves is reachable (`settings.md`, One-instance resources, Play-test), so in step 4 a cloud session asks the owner to play `HEAD_SHA` from a local copy, and the rest goes on. The tag push from a cloud session is unmeasured.
+
+Shell variables don't carry from one Bash call to the next. Write the commits from step 1 into the checklist issue, and paste the literal values into every later command.
 
 ## 1. The range
 
 ```
 git fetch -q --tags origin
-BASE=$(git tag -l 'playtested/*' --sort=-taggerdate | head -1)
-HEAD_SHA=$(git rev-parse origin/<default>)
+git tag -l 'playtested/*' --sort=-creatordate | head -1     # the base tag
+git rev-parse "<base tag>^{commit}"                         # BASE_SHA
+git rev-parse origin/<default>                              # HEAD_SHA
 ```
 
 - `HEAD_SHA` is fixed now: it is the commit the owner plays and the one tagged at the end, even if more PRs merge meanwhile.
-- No `playtested/*` tag yet: ask the owner where to start (the last release tag, or a date). Never start from the repo's first commit.
-- `BASE` equals `HEAD_SHA`: nothing new to play. Say so and stop.
+- No `playtested/*` tag yet: ask the owner where to start (the last release tag, or a date), and resolve it to a commit: `git rev-parse "<tag>^{commit}"`, or for a date `git rev-list -1 --first-parent --before=<date> origin/<default>`. Never start from the repo's first commit.
+- `BASE_SHA` equals `HEAD_SHA`: nothing new to play. Say so and stop.
 
 ## 2. What changed
 
-The PRs merged in the range, one per merge commit on the default branch:
+Every commit in the range on the default branch, with the PR that merged it, or `none`:
 
 ```
-for c in $(git rev-list --first-parent "$BASE..$HEAD_SHA"); do
-  gh api "repos/<owner>/<repo>/commits/$c/pulls" -q '.[] | select(.merged_at) | .number'
-done | sort -un
+for c in $(git rev-list --first-parent <BASE_SHA>..<HEAD_SHA>); do
+  echo "$c $(gh api "repos/<owner>/<repo>/commits/$c/pulls" -q '[.[] | select(.merged_at and .base.ref == "<default>") | .number] | first // "none"')"
+done
 ```
 
 For each PR, read its body and title (`gh api repos/<owner>/<repo>/pulls/<n> -q '{title, body}'`) and take its `Play-test:` line:
 
 - `Play-test: nothing to play`: leave it off the checklist, and list it under "not played" with that reason.
 - No line (a PR from before the line existed, or one opened outside build-to-merge): add it with its title and "no notes: try what the title says".
-- A commit in the range with no PR: list it under "not played" by its subject.
-- Items the last play-test carried over: the `Carried over:` line in its tag's body (`git tag -l --format='%(contents:body)' "$BASE"`; plain `%(contents)` also prints a signed tag's signature). Add them again, marked carried over.
+- A commit with `none`: list it under "not played" by its subject, so the owner knows an unreviewed change is in the build.
+- Items the last play-test carried over: the `Carried over:` line in its tag's body (`git tag -l --format='%(contents:body)' <base tag>`; plain `%(contents)` also prints a signed tag's signature). Add them again, marked carried over.
 
 ## 3. The checklist issue
 
-Search the repo's open issues for a `Play-test` title first, and update a match rather than opening a second one. Otherwise create one:
+Search the repo's open issues for a title starting `Play-test <7 hex>:` first (`gh issue list --search 'Play-test in:title'`, then match that prefix), and update a match rather than opening a second one. Otherwise create one:
 
-- **Title:** `Play-test <short HEAD_SHA>: <n> changes since <BASE or the start>`
+- **Title:** `Play-test <short HEAD_SHA>: <n> changes since <base tag or start commit>`
 - **Body:**
   - The commit played, and how to play it (step 4's URL).
   - A task list with one item per PR: `- [ ] #<n> <title>: <what to try>`.
@@ -52,7 +55,7 @@ Give the owner the issue's link. They tick items off from any device, or tell yo
 
 ## 4. Build and serve
 
-- A detached worktree at `HEAD_SHA`, never the main checkout: `git worktree add --detach <path> "$HEAD_SHA"`, then install the dependencies.
+- A detached worktree at `HEAD_SHA`, never the main checkout: `git worktree add --detach <path> <HEAD_SHA>`, then install the dependencies.
 - The build is a heavy job: through `ttug-memcap` (build-to-merge's `heavy-jobs.md`).
 - Serve it with the repo's own command for a played build: its preview or dev server, on a port the OS picks (One-instance resources, Ports). Note the URL in the checklist issue.
 - Play from another device: the quick tunnel, only on the owner's go, checked as `settings.md`'s Play-test row says. Stop it when the play-test ends.
@@ -63,7 +66,7 @@ Give the owner the issue's link. They tick items off from any device, or tell yo
 Per item, from the owner's tick or their own words:
 
 - **Pass:** tick it.
-- **Fail:** file an issue in the repo, in the owner's words. It gives what they did, what happened, the commit played and `Regressed in #<n>` when the item is a PR; it is unticked, and the checklist item links the new issue. A failure the owner can't pin to one PR is filed against the commit played.
+- **Fail:** file an issue in the repo, in the owner's words. It gives what they did, what happened, the commit played and `Regressed in #<n>` when the item is a PR. Mark the item failed, linking the new issue (`- [ ] ~~#<n> …~~ Failed: #<issue>`). The issue tracks it from here, so a failure doesn't carry over. A failure the owner can't pin to one PR is filed against the commit played.
 - **Not tried:** leave it unticked. It carries over to the next play-test (step 6).
 
 Never tick an item the owner didn't pass.
@@ -75,14 +78,14 @@ When the owner says the play-test is done:
 - **Tag the commit played**, append-only, never moved or forced:
 
   ```
-  git tag -a "playtested/$(date -u +%F)-$(git rev-parse --short "$HEAD_SHA")" "$HEAD_SHA" \
+  git tag -a playtested/<YYYY-MM-DD>-<short HEAD_SHA> <HEAD_SHA> \
     -m "Play-tested by the owner: <checklist issue URL>" -m "Carried over: #<n> #<n>"
-  git push origin "refs/tags/playtested/<that name>"
+  git push origin refs/tags/playtested/<YYYY-MM-DD>-<short HEAD_SHA>
   ```
 
   Tag only on the owner's word that this commit is the new baseline, failures filed or not. Without it, the next play-test starts from the old tag again.
 
-- **Carry over** unticked items: their PR numbers go in the tag's `Carried over:` line (leave the line out when there are none) and in the closing comment, so the next play-test lists them again.
+- **Carry over** the items not tried (not the failed ones): their PR numbers go in the tag's `Carried over:` line (leave the line out when there are none) and in the closing comment, so the next play-test lists them again.
 - **Close the checklist issue** with a one-line summary: passed, failed (with issue links), carried over.
 - **Clean up:** stop the server and any tunnel, then remove the worktree (`git worktree remove <path>`).
 
