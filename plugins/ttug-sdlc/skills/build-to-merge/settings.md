@@ -32,7 +32,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `Code tour:` | 6b | `on` | off |
 | `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
-| `Merge:` | 8 | `ask`, or `second approver · fence: <who>` | straight after green CI |
+| `Merge:` | 8 | `ask`, `straight after green CI`, or `second approver · fence: <who>` | straight after green CI in a repo the owner owns; `ask` in any other |
 | `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit` | not allowed |
 | `Record:` | 9 | `follow-ups updated` | none |
 | `Fence:` | any | `step 3 waits for <who>` | none |
