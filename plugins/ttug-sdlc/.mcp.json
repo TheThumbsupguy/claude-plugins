@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "browser": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/bin/ttug-browser-mcp"
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/ttug-browser-mcp"
     }
   }
 }

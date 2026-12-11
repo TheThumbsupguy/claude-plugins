@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The plugin's `browser` MCP server (.mcp.json beside bin/): chrome-devtools-mcp over stdio,
+# The plugin's `browser` MCP server (.mcp.json beside scripts/): chrome-devtools-mcp over stdio,
 # for the drive-browser and video-evidence skills.
 #
 # A machine that drives a browser of its own (another OS's Chrome over a debug port, say)
