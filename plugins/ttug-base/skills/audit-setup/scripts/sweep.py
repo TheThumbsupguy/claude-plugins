@@ -265,18 +265,19 @@ lines = [f"autoMode.{k} has no \"$defaults\", so it replaces the built-in entrie
          for k, v in (auto if isinstance(auto, dict) else {}).items() if isinstance(v, list) and "$defaults" not in v]
 for r in repos:
     entries = config(f"{r}/.claude-plugin/marketplace.json").get("plugins") if own[r] else None
-    for e in entries or []:
+    for e in [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []:
         source = e.get("source")
         if e.get("description") and isinstance(source, str) and config(f"{r}/{source}/.claude-plugin/plugin.json").get("description"):
             lines.append(f"{e.get('name')}'s description is in marketplace.json and in its plugin.json: {short(r)}")
 # a heavy command in a machine note's code, or in a machine script, on a line that doesn't name ttug-memcap
-HEAVY = (r"(?:^|&& |; |\| )(?:[A-Z_]+=\S+ )*(npx (?:jest|tsc|vitest|playwright test)|(?:\./)?gradlew (?!--stop)"
-         r"|(?:npm|yarn|pnpm) (?:run )?(?:test|verify|typecheck)\b)")
+HEAVY = (r"(?:^|&& |; |\| )(?:(?:exec|env|then|timeout \S+) |[A-Z_0-9]+=\S+ )*"
+         r"(npx (?:jest|tsc|vitest|playwright test|expo run)|(?:\./)?gradlew (?!--stop)"
+         r"|(?:npm|yarn|pnpm) (?:run |exec )?(?:test|verify|typecheck|build|jest|tsc|vitest)\b)")
 scripts = {p: read(p) for p in sorted(glob.glob(f"{CLAUDE}/bin/*")) if os.path.isfile(p)}
 for p, t in list(text.items()) + list(scripts.items()):
     if p in scripts or p.startswith(os.path.realpath(CLAUDE) + os.sep):
         hits, fenced = set(), p in scripts
-        for line in t.replace("\\\n", " ").splitlines():
+        for line in re.sub(r"\\\r?\n(?!\s*(?:```|~~~))", " ", t).splitlines():
             if p not in scripts and line.strip().startswith(("```", "~~~")):
                 fenced = not fenced
             elif "ttug-memcap" not in line:
