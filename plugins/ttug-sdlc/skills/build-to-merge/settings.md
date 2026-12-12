@@ -33,8 +33,8 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
 | `Play-test:` | 7 | `bulk` (the owner plays merged changes in bulk with `ttug-sdlc:playtest`; each PR body gets a `Play-test:` line; replaces a fenced step 5 play-test, whose line is removed, along with `ready after the play-test` in `PR:`) | none: a play-test, if any, is a step 5 check the repo names |
-| `Merge:` | 8 | `ask`, `straight after green CI`, or `second approver · fence: <who>` | straight after green CI in a repo the owner owns; `ask` in any other |
-| `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit` | not allowed |
+| `Merge:` | 8 | `ask`, `straight after green CI`, or `second approver · fence: <who>` | straight after green CI |
+| `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit`, or `default · required checks: …` (the owner's standing word, see `admin-merge.md`) | not allowed |
 | `Record:` | 9 | `follow-ups updated` | none |
 | `Fence:` | any | `step 3 waits for <who>` | none |
 | `Environments:` | 5 | `see Environments` (each one: what it has for real, what it lacks, how to reach it; cheapest first; and which steps need the owner: shared backends, secrets, production writes) | none: report what the tests faked, touch nothing |
