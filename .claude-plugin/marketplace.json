@@ -5,13 +5,11 @@
   "plugins": [
     {
       "name": "ttug-sdlc",
-      "source": "./plugins/ttug-sdlc",
-      "description": "Agentic SDLC tooling: take one change from scope to merged, with review and real-system checks. Skills: build-to-merge, drive-browser, device-walk, video-evidence. A browser MCP server."
+      "source": "./plugins/ttug-sdlc"
     },
     {
       "name": "ttug-base",
-      "source": "./plugins/ttug-base",
-      "description": "Base config that loads the same in local and cloud sessions: the Brief output style (writing and working rules), forced on when enabled, and a skill for reading another session's log."
+      "source": "./plugins/ttug-base"
     }
   ]
 }
