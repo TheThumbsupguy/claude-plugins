@@ -24,7 +24,7 @@ Name every store this session can read, and every one it can't: an audit that sk
 python3 ${CLAUDE_SKILL_DIR}/scripts/sweep.py --owner <login> [--home <dir>] <repo dir>...
 ```
 
-It prints facts only. Lines numbered `L1`, `L2`, … are leads: settings keys out of step, notes whose name or index is off, references that don't resolve, permission rules for an MCP server that is gone, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions. The rest is context: each repo's state, and every commit of the last 14 days (`--days` widens it). A lead is not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
+It prints facts only. Lines numbered `L1`, `L2`, … are leads: settings keys out of step, notes whose name or index is off, references that don't resolve, auto-mode lists that replace the built-in rules, plugin descriptions kept twice, heavy commands that skip `ttug-memcap`, scripts naming a memory that is gone, permission rules for an MCP server that is gone, GitHub commands a cloud session refuses, sentences kept in two files, leftover logs, scripts nothing mentions. The rest is context: each repo's state, and every commit of the last 14 days (`--days` widens it). A lead is not a finding: a history note may name a deleted path on purpose, and a file may quote a refused command to warn about it.
 
 In a team repo it reads only the owner's untracked files. Never propose changes to a team's tracked files from here.
 

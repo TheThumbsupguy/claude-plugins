@@ -248,15 +248,50 @@ for p, t in text.items():
             lines.append(f"pins a line number, {ref}: {short(p)}")
 lead_section("References", lines)
 
-# --- permission rules for an MCP server that is gone ------------------------------
+# --- settings that drift or drop protection --------------------------------------
 
 
 def config(path):
     try:
-        return json.loads(read(path))
+        data = json.loads(read(path))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
+
+# auto mode never reads its rules from a repo's settings files (auto-mode-config docs, 2026-12-11)
+auto = config(f"{CLAUDE}/settings.json").get("autoMode")
+lines = [f"autoMode.{k} has no \"$defaults\", so it replaces the built-in entries: {short(CLAUDE)}/settings.json"
+         for k, v in (auto if isinstance(auto, dict) else {}).items() if isinstance(v, list) and "$defaults" not in v]
+for r in repos:
+    entries = config(f"{r}/.claude-plugin/marketplace.json").get("plugins") if own[r] else None
+    for e in [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []:
+        source = e.get("source")
+        if e.get("description") and isinstance(source, str) and config(f"{r}/{source}/.claude-plugin/plugin.json").get("description"):
+            lines.append(f"{e.get('name')}'s description is in marketplace.json and in its plugin.json: {short(r)}")
+# a heavy command in a machine note's code, or in a machine script, on a line that doesn't name ttug-memcap
+HEAVY = (r"(?:^|&& |; |\| )(?:(?:exec|env|then|timeout \S+) |[A-Z_0-9]+=\S+ )*"
+         r"(npx (?:jest|tsc|vitest|playwright test|expo run)|(?:\./)?gradlew (?!--stop)"
+         r"|(?:npm|yarn|pnpm) (?:run |exec )?(?:test|verify|typecheck|build|jest|tsc|vitest)\b)")
+scripts = {p: read(p) for p in sorted(glob.glob(f"{CLAUDE}/bin/*")) if os.path.isfile(p)}
+for p, t in list(text.items()) + list(scripts.items()):
+    if p in scripts or p.startswith(os.path.realpath(CLAUDE) + os.sep):
+        hits, fenced = set(), p in scripts
+        for line in re.sub(r"\\\r?\n(?!\s*(?:```|~~~))", " ", t).splitlines():
+            if p not in scripts and line.strip().startswith(("```", "~~~")):
+                fenced = not fenced
+            elif "ttug-memcap" not in line:
+                for code in [line.strip()] if fenced else re.findall(r"`([^`]+)`", line):
+                    hits.update(h.strip() for h in re.findall(HEAVY, code))
+        if hits:
+            lines.append(f"heavy command without ttug-memcap, {', '.join(sorted(hits))}: {short(p)}")
+memories = {os.path.basename(p)[:-3] for p in md(f"{CLAUDE}/projects/*/memory/*.md")}
+for p, t in scripts.items() if memories else ():  # a backup without the memories can't say one is gone
+    lines += [f"names a memory that is gone, {m}: {short(p)}" for m in
+              sorted(set(re.findall(r"\bmemory:? `?([a-z0-9]+(?:-[a-z0-9]+){2,})", t))) if m not in memories]
+lead_section("Settings and machine files", lines)
+
+# --- permission rules for an MCP server that is gone ------------------------------
 
 if MACHINE:
     mine = config(f"{HOME}/.claude.json")
