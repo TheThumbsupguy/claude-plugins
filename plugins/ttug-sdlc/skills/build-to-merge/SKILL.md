@@ -64,7 +64,7 @@ What the files say wins over this file, step by step. On machine settings (ports
 
 | # | Step | Default | Done means |
 | :-- | :-- | :-- | :-- |
-| 1 | **Decide** the scope | A GitHub issue, or the owner's request in their own words. The call confirms it. Then find where this run would stop: Can it finish here, below. `ask`, or a fence on step 1: plan mode (`EnterPlanMode`) — each open choice put to the owner through the question prompt, one at a time, with a recommendation; the plan states the problem, what done means, and the steps. No plan mode (a headless run): the same plan in chat, and wait for the owner's word | Scope stated back in one line, then the line from Can it finish here, below. `ask`, or a fence on step 1: the owner approved the plan, and it becomes the PR summary |
+| 1 | **Decide** the scope | An issue (GitHub, or another tracker read through its own tool), by number or link, or the owner's request in their own words. The call confirms it. Then find where this run would stop: Can it finish here, below. `ask`, or a fence on step 1: plan mode (`EnterPlanMode`) — each open choice put to the owner through the question prompt, one at a time, with a recommendation; the plan states the problem, what done means, and the steps. No plan mode (a headless run): the same plan in chat, and wait for the owner's word | Scope stated back in one line, then the line from Can it finish here, below. `ask`, or a fence on step 1: the owner approved the plan, and it becomes the PR summary |
 | 1b | **Mockups** | None. When the repo file switches it on: read `mockups.md` | Each screen built was approved by id |
 | 2 | **Branch** in its own worktree | Claude Code's own worktree, inside the repo — see Worktree below | Work happens there; the main checkout stays on the default branch |
 | 3 | **Build** | Commits in the repo's own style | The change is committed; each new guard was seen to fail against a planted defect |
@@ -84,27 +84,27 @@ A shell or agent outside the worktree sees the wrong branch — that is why step
 
 ## Can it finish here (step 1)
 
-Find the step this run would stop at while nothing is built. It needs no settings and no labels. Loaded outside a run ("can this finish here?", "which of these could run in the cloud?"), this section is the answer, and it starts no flow.
+Find where this run would stop while nothing is built. It needs no settings and no labels. Loaded outside a run ("can this finish here?", "which of these could run in the cloud?"), this section is the answer, and it starts no flow.
 
-1. **List what the job needs,** step by step to the merge. Read the scope in whatever form it came (an issue in any tracker with its comments, or the owner's words), the code it points at, and the repo settings when there are any.
-   - Decide: a choice the scope or a repo file leaves to a person, or other work it waits on. Read that work's state now; a "blocked" note goes stale.
+1. **List what the job needs,** for every step to the merge, the switched-on ones (1b, 6b) included. Read the scope in whatever form it came (an issue in any tracker with its comments, or the owner's words), the code it points at, and the repo settings when there are any. Check its claims against the code as it is now: tickets go stale. A ticket number no tool here can read is a missing scope: ask for its text.
+   - Decide: a choice the scope or a repo file marks as a person's or as not made yet ("undecided", "not ready"); one it doesn't mention is yours to take. Other work it waits on: read that work's state now, since a "blocked" note goes stale. Someone else already building it counts too.
    - Build and Verify: the repos, tools, services and secrets it takes.
-   - Check for real: what the check for this type of work runs on (a device, an emulator, a browser, a backend, a third party's test account).
-   - PR, Merge and Record: the right to push, the people the fences name, any other repo or tracker the settings write to.
-2. **Look for each thing, here and now,** with a quick read that changes nothing. Never conclude it from the kind of session ("this is the cloud, so…"): the same test answers everywhere. For example: the machine's `Emulator:` or `Phone:` command with `check`, else `adb devices` and `/dev/kvm`; `docker info`; `git ls-remote <repo>`; `gh api repos/<owner>/<repo> -q .permissions.push`; a tool by its name in your tool list; a secret by whether its file or variable exists, never its value. Installed but stopped, or busy, counts as here. What you can't test is `unchecked`: say so, and count it neither way.
-3. **Say the line, then act on it:**
+   - Check for real: what the check for this type of work runs on (a device, an emulator, a browser, a backend, a third party's test account), and any check the scope itself asks for. Which types apply follows the Step 5 rule in PR body below.
+   - PR, Merge and Record: the right to push, this session's own limits on branches or repos, the people the fences and the host's merge rules name, any other repo or tracker the settings write to.
+2. **Look for each thing, here and now,** with a quick read; take, boot and install nothing. Never conclude it from the kind of session ("this is the cloud, so…"): the same test answers everywhere. For example: the machine's `Emulator:` or `Phone:` command with `check` (it says whether the device is claimed, not whether it is plugged in), and only without one `adb devices` and `/dev/kvm`; `docker info`; `git ls-remote <repo>`; `gh api repos/<owner>/<repo> -q .permissions.push`; a tool by its name in your tool list; a secret by whether its file or variable exists, never its value. Installed but stopped, busy, or installed by the repo's own setup counts as here.
+3. **Say one line, then act on it.** Several stops: name each, the first one first.
 
-   | Line | Then |
-   | :-- | :-- |
-   | `Finishes here` | Run |
-   | `Waits at step <n> for <who>: <what>` | Run; that wait is the fence's, as always |
-   | `Stops at step 5: needs <what>` | Run steps 2 to 4, then 6 and 7 with the PR a draft and `Step 5 (<type>): waits: needs <what>` in its body. Then stop, and name what could finish it |
-   | `Can't start: <what>` | The scope itself, Build or Verify lacks something, or a choice is a person's. Stop before step 2 and ask for it |
+   | Line | When | Then |
+   | :-- | :-- | :-- |
+   | `Finishes here` | Nothing is missing | Run |
+   | `Waits at step <n> for <who>: <what>` | A person's step: a fence (one on step 1 included), a check only a person can do, a merge someone else approves | Run; the step waits for them as it always does |
+   | `Stops at step <n>: needs <what>` | Step 5 or later lacks a thing | Run up to it. At step 5: go on through 6 and 7 with the PR a draft that stays one (no mark-ready call; CI counts only where drafts run it), and `Step 5 (<type>): waits: needs <what>` in its body. Then stop, and name what could finish it |
+   | `Can't start: <what>` | The scope, Build or Verify lacks something, other work comes first, a choice is a person's with no fence for it, or there is no change to a repo to make | Stop before step 2 and ask for it |
 
-   A part of the scope that is no change to a repo (a console setting, a production write) holds nothing up: add `leaves <part> for <who>` to the line, repeat it in the final report, and link the issue in the PR body without `Closes`.
-4. **Check the guess after step 3,** against the files that changed: a scope can undersell its work. A new need gets the same test, and a changed line is said again. A resumed run tests again too: it may be on another machine.
+   What you couldn't test goes at the end of the line, `(unchecked: <what>)`, and changes nothing else. A part of the scope that is no change to a repo (a console setting, a production write), or a record that can't be written from here, holds nothing up: add `leaves <part> for <who>` and repeat it in the final report. With part of the scope left, the merge must not close the issue: link it without `Closes`.
+4. **Check the line again once the change is built** (the flow's step 3), against the files that changed: a scope can undersell its work. A new need gets the same test, and a changed line is said again. A resumed run tests again too: it may be on another machine.
 
-**Asked about another place** (a cloud session, from here): make the same list, and hold it against what is recorded about that place (`heavy-jobs.md`, What the VM has), one row per job. Say these are read, not tested. A file this machine doesn't commit, a local tool's sign-in and a repo that place doesn't list don't reach it.
+**Asked about another place** (a cloud session, from here): make the same list, and hold it against what is recorded about that place: `heavy-jobs.md` (What the VM has), and what the owner's or the repo's own instructions say a session there loads. One row per job with its line; act on none. Say these are read, not tested. Unless recorded as there, count as missing: an uncommitted file, a local tool's sign-in, a repo or connector that place doesn't list. `Finishes here` and `Waits` can go there; `Stops` gets only as far as its line says.
 
 ## Check for real (step 5)
 
