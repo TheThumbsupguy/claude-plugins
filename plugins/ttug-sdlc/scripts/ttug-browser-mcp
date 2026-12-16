@@ -33,23 +33,47 @@ args=(--headless --isolated --viewport=960x540 --screenshotFormat=jpeg
   --idleTimeout=15m)
 # Chrome refuses to run as root without this; cloud sessions run as root.
 [ "$(id -u)" -eq 0 ] && args+=(--chromeArg=--no-sandbox)
-# No Chrome on a Linux machine: Chromium from the npm registry (@sparticuz/chromium, a
-# headless build for servers). Some sandboxes refuse Google's and Playwright's download hosts
-# but serve npm, which every place these sessions run reaches. Measured 2026-12-16 in such a
-# sandbox: the server opened a Phaser game, ran it at 60 frames a second, and took screenshots
-# and a screencast. Installed once per version into the cache; it unpacks itself into /tmp.
-# Its output goes to stderr, since stdout is the MCP channel.
+# No Chrome on an x64 Linux machine: Chromium from the npm registry (@sparticuz/chromium, a
+# headless build for servers, x64 only in this package). Some sandboxes refuse Google's and
+# Playwright's download hosts but serve npm, which every place these sessions run reaches.
+# Measured 2026-12-16 as root in such a sandbox: the server opened a Phaser game, ran it at 60
+# frames a second, and took screenshots and a screencast. The first start downloads about
+# 70 MB; later ones reuse the cache. Its output goes to stderr, since stdout is the MCP channel.
 CHROMIUM_NPM=158.0.1
 npm_chromium() {
   local dir="${XDG_CACHE_HOME:-$HOME/.cache}/ttug-browser/chromium-$CHROMIUM_NPM"
-  [ -f "$dir/node_modules/@sparticuz/chromium/package.json" ] ||
-    npm install --silent --no-audit --no-fund --prefix "$dir" "@sparticuz/chromium@$CHROMIUM_NPM" >&2 ||
-    return 1
-  (cd "$dir" && node --input-type=module -e \
-    'process.stdout.write(await (await import("@sparticuz/chromium")).default.executablePath())')
+  mkdir -p "${dir%/*}" || return 1
+  (
+    # One session at a time installs and unpacks; the others wait for it, then reuse it.
+    flock 9 || exit 1
+    if [ ! -f "$dir/node_modules/@sparticuz/chromium/bin/chromium.br" ]; then
+      # Into a folder of its own, moved into place only once npm has finished, so a cut-short
+      # install leaves nothing that a later start would take for a whole one.
+      rm -rf -- "${dir:?}.part" &&
+        npm install --loglevel=error --ignore-scripts --no-audit --no-fund --no-update-notifier \
+          --prefix "$dir.part" "@sparticuz/chromium@$CHROMIUM_NPM" >&2 &&
+        rm -rf -- "${dir:?}" && mv -- "$dir.part" "$dir" || exit 1
+    fi
+    # It unpacks into TMPDIR and reuses whatever it finds there, so it gets a private folder
+    # per version. An unpack cut short leaves a binary that won't run: unpack once more.
+    unpack() {
+      mkdir -p -m 0700 "$dir/tmp" && (cd "$dir" && TMPDIR="$dir/tmp" node --input-type=module -e \
+        'process.stdout.write(await (await import("@sparticuz/chromium")).default.executablePath())')
+    }
+    bin=$(unpack) && ("$bin" --version) >/dev/null 2>&1 ||
+      { rm -rf -- "${dir:?}/tmp" && bin=$(unpack) && ("$bin" --version) >/dev/null 2>&1; } || exit 1
+    printf %s "$bin"
+  ) 9>"$dir.lock"
 }
-if [ -z "${CHROME_PATH:-}" ] && [ "$(uname -s)" = Linux ] && [ ! -x /opt/google/chrome/chrome ]; then
-  CHROME_PATH=$(npm_chromium) || echo "ttug-browser-mcp: no Chrome, and Chromium from npm failed" >&2
+if [ ! -x "${CHROME_PATH:-}" ] && [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] &&
+  [ ! -x /opt/google/chrome/chrome ]; then
+  if CHROME_PATH=$(npm_chromium); then
+    # This build has no setuid sandbox helper, and recent Ubuntu blocks the user-namespace
+    # sandbox for it, so it runs unsandboxed as any user, as Chrome already does as root.
+    [ "$(id -u)" -eq 0 ] || args+=(--chromeArg=--no-sandbox)
+  else
+    echo "ttug-browser-mcp: no Chrome, and Chromium from npm failed" >&2
+  fi
 fi
 # The server finds Chrome by its install channel; a Chrome elsewhere is named by CHROME_PATH.
 [ -n "${CHROME_PATH:-}" ] && [ -x "$CHROME_PATH" ] && args+=(--executablePath="$CHROME_PATH")
