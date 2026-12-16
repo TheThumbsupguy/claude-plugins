@@ -42,35 +42,42 @@ args=(--headless --isolated --viewport=960x540 --screenshotFormat=jpeg
 CHROMIUM_NPM=158.0.1
 npm_chromium() {
   local dir="${XDG_CACHE_HOME:-$HOME/.cache}/ttug-browser/chromium-$CHROMIUM_NPM"
+  command -v flock >/dev/null || { echo "ttug-browser-mcp: no flock" >&2; return 1; }
   mkdir -p "${dir%/*}" || return 1
   (
     # One session at a time installs and unpacks; the others wait for it, then reuse it.
     flock 9 || exit 1
     if [ ! -f "$dir/node_modules/@sparticuz/chromium/bin/chromium.br" ]; then
       # Into a folder of its own, moved into place only once npm has finished, so a cut-short
-      # install leaves nothing that a later start would take for a whole one.
+      # install leaves nothing that a later start would take for a whole one. The package's
+      # one dependency runs at unpack time, so it is pinned too.
       rm -rf -- "${dir:?}.part" &&
         npm install --loglevel=error --ignore-scripts --no-audit --no-fund --no-update-notifier \
-          --prefix "$dir.part" "@sparticuz/chromium@$CHROMIUM_NPM" >&2 &&
+          --prefix "$dir.part" "@sparticuz/chromium@$CHROMIUM_NPM" modern-tar@0.8.7 >&2 &&
         rm -rf -- "${dir:?}" && mv -- "$dir.part" "$dir" || exit 1
     fi
-    # It unpacks into TMPDIR and reuses whatever it finds there, so it gets a private folder
-    # per version. An unpack cut short leaves a binary that won't run: unpack once more.
-    unpack() {
-      mkdir -p -m 0700 "$dir/tmp" && (cd "$dir" && TMPDIR="$dir/tmp" node --input-type=module -e \
-        'process.stdout.write(await (await import("@sparticuz/chromium")).default.executablePath())')
-    }
-    bin=$(unpack) && ("$bin" --version) >/dev/null 2>&1 ||
-      { rm -rf -- "${dir:?}/tmp" && bin=$(unpack) && ("$bin" --version) >/dev/null 2>&1; } || exit 1
-    printf %s "$bin"
+    # It unpacks chromium, swiftshader (software WebGL) and fonts into TMPDIR, and skips any
+    # part it finds there, so it gets a private folder per version, and a marker written only
+    # after a whole unpack: without the marker, the folder is cleared and unpacked again.
+    if [ ! -f "$dir/tmp/.done" ]; then
+      rm -rf -- "${dir:?}/tmp" && mkdir -m 0700 "$dir/tmp" &&
+        bin=$(cd "$dir" && TMPDIR="$dir/tmp" node --input-type=module -e \
+          'process.stdout.write(await (await import("@sparticuz/chromium")).default.executablePath())') &&
+        ("$bin" --version) >/dev/null 2>&1 || exit 1
+      # Its bundled fonts, beside the machine's own (a bare machine may have none).
+      printf '<?xml version="1.0"?>\n<fontconfig>\n  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n  <dir>%s/fonts</dir>\n  <cachedir>%s/fonts-cache</cachedir>\n</fontconfig>\n' \
+        "$dir/tmp" "$dir/tmp" >"$dir/tmp/fonts.conf" && touch "$dir/tmp/.done" || exit 1
+    fi
+    printf %s "$dir/tmp/chromium"
   ) 9>"$dir.lock"
 }
 if [ ! -x "${CHROME_PATH:-}" ] && [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] &&
   [ ! -x /opt/google/chrome/chrome ]; then
   if CHROME_PATH=$(npm_chromium); then
-    # This build has no setuid sandbox helper, and recent Ubuntu blocks the user-namespace
-    # sandbox for it, so it runs unsandboxed as any user, as Chrome already does as root.
-    [ "$(id -u)" -eq 0 ] || args+=(--chromeArg=--no-sandbox)
+    export FONTCONFIG_FILE="${CHROME_PATH%/*}/fonts.conf"
+    # This build has no setuid sandbox helper, so its sandbox needs user namespaces, which
+    # some systems refuse (recent Ubuntu, for unconfined programs). Root already runs without.
+    [ "$(id -u)" -eq 0 ] || unshare -Ur true 2>/dev/null || args+=(--chromeArg=--no-sandbox)
   else
     echo "ttug-browser-mcp: no Chrome, and Chromium from npm failed" >&2
   fi
