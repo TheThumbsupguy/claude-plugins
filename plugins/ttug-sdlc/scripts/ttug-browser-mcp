@@ -5,7 +5,8 @@
 # A machine that drives a browser of its own (another OS's Chrome over a debug port, say)
 # puts an executable at ~/.claude/bin/ttug-browser-mcp, and this hands over to it. Anywhere
 # else, a cloud session included, the server launches its own headless Chrome. It needs node
-# (npx) and Google Chrome, both already in the cloud image (measured, #38).
+# (npx) and Google Chrome, both already in the cloud image (measured, #38). A Linux machine
+# with no Chrome and no CHROME_PATH gets Chromium from the npm registry instead (below).
 set -euo pipefail
 
 hook="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/ttug-browser-mcp"
@@ -32,6 +33,24 @@ args=(--headless --isolated --viewport=960x540 --screenshotFormat=jpeg
   --idleTimeout=15m)
 # Chrome refuses to run as root without this; cloud sessions run as root.
 [ "$(id -u)" -eq 0 ] && args+=(--chromeArg=--no-sandbox)
+# No Chrome on a Linux machine: Chromium from the npm registry (@sparticuz/chromium, a
+# headless build for servers). Some sandboxes refuse Google's and Playwright's download hosts
+# but serve npm, which every place these sessions run reaches. Measured 2026-12-16 in such a
+# sandbox: the server opened a Phaser game, ran it at 60 frames a second, and took screenshots
+# and a screencast. Installed once per version into the cache; it unpacks itself into /tmp.
+# Its output goes to stderr, since stdout is the MCP channel.
+CHROMIUM_NPM=158.0.1
+npm_chromium() {
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/ttug-browser/chromium-$CHROMIUM_NPM"
+  [ -f "$dir/node_modules/@sparticuz/chromium/package.json" ] ||
+    npm install --silent --no-audit --no-fund --prefix "$dir" "@sparticuz/chromium@$CHROMIUM_NPM" >&2 ||
+    return 1
+  (cd "$dir" && node --input-type=module -e \
+    'process.stdout.write(await (await import("@sparticuz/chromium")).default.executablePath())')
+}
+if [ -z "${CHROME_PATH:-}" ] && [ "$(uname -s)" = Linux ] && [ ! -x /opt/google/chrome/chrome ]; then
+  CHROME_PATH=$(npm_chromium) || echo "ttug-browser-mcp: no Chrome, and Chromium from npm failed" >&2
+fi
 # The server finds Chrome by its install channel; a Chrome elsewhere is named by CHROME_PATH.
 [ -n "${CHROME_PATH:-}" ] && [ -x "$CHROME_PATH" ] && args+=(--executablePath="$CHROME_PATH")
 exec npx -y chrome-devtools-mcp@1.16.0 "${args[@]}" "$@"
