@@ -21,7 +21,7 @@ Read the outcome from its last stderr line starting `ttug-memcap:`, not from the
   - **`it outgrew its cap; the next run gets more`:** run it again. A failed run that held 90% of its cap or more ends the same way: a runtime that sizes itself from the cap (a JVM) may fail at its own limit first, so give it an explicit heap (`-Xmx`, `org.gradle.jvmargs`).
   - **`the machine ran out of memory, not this cap`:** something not run through `ttug-memcap` used it up. Say so in the report. A heavy job run any other way reserves nothing and can take the machine down: never run one that way.
 - **`exit <rc>, ran directly (no systemd…)`:** nothing to cap with here (no systemd, or a cloud session's own VM); `<rc>` is the command's.
-- **`no room: …`** (exit 75): nothing started. Never wait on another session's go: do the steps that need no heavy job first. Once that work runs out, retry in one background loop, once a minute:
+- **`no room: …`** (exit 75): nothing started. A check CI repeats, after a small fix: the section below may let the push go ahead. Otherwise never wait on another session's go: do the steps that need no heavy job first. Once that work runs out, retry in one background loop, once a minute:
   - **It ends** at the first try that is not exit 75 with a last `ttug-memcap:` line of `no room` (the job ran, or something else went wrong: read that try's outcome by this list, a bash `command not found` included), or after 30 minutes of retrying. The 30 minutes start when the retrying does, not at the first `no room`; the emulator and phone waits count from the first try because they have no light steps to do first.
   - **Its timeout** covers the 30 minutes plus the job's own longest run (the Bash tool's 2-hour background maximum at most), since a try that finds room runs the job inside the loop.
   - **Stop it first** (by its task id) before any stop in the run: a live loop that finds room later would start the job, a push included, after the run ended.
@@ -35,7 +35,18 @@ Read the outcome from its last stderr line starting `ttug-memcap:`, not from the
 - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
 - **`command not found` for ttug-memcap** (exit 127, a message from bash, not one of its own lines): the plugin's SessionStart hook did not put its `scripts/` on the PATH. Nothing ran. Never run the job without it: report it, and say so in the final report.
 
-A process that outlives the command (a Gradle or Kotlin daemon) stays in the job's scope, and the reservation stays taken until it exits. Turn the daemon off for the job (`--no-daemon`), or stop it as part of the command.
+The reservation ends with the command. A process the command left behind (a Gradle or Kotlin daemon, a dev server) is not killed, since a script may leave one on purpose: it keeps the job's cap and counts for what it holds. A `ttug-memcap: left running: <name> (<pid>)` line before the outcome names each one. Stop those nothing needs, and turn a build daemon off for the job (`--no-daemon`).
+
+## A small fix, and a check CI repeats
+
+At the first `no room` for a verify job, leave that job to CI and push, with no retrying, when all of this holds:
+
+- **It passed here:** the same job exited 0 at `<sha>`, an ancestor of HEAD on this branch, with no merge commit since.
+- **CI repeats it:** the same check runs in CI on the PR's head, and the host requires it for a merge.
+- **Only a small fix came after:** `git diff --shortstat <sha> HEAD` reads at most 3 files and 60 lines, added and removed together, tests included. That is everything since `<sha>`, so a second fix adds to the first. None of it is a dependency, a lockfile, build, compiler or CI config, a migration or a generated file.
+- **The rest of step 4 is green at HEAD,** lint and the fix's own tests included.
+
+The PR body gets the `Verify:` line (SKILL.md, PR body). The merge needs that CI check's own row to read `success` on the head: `skipped` is not enough here. If it comes back red, this section is used up for the branch: the job passes here before the next push. It never covers a job that failed, was killed or outgrew its cap, and a push hook that runs the job is skipped only where a repo file allows `--no-verify`.
 
 ## Why admission, not a peer wait
 
