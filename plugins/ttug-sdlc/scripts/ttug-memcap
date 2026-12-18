@@ -22,7 +22,8 @@
 # A reservation ends with the command, not with its scope: a process the command left behind (a
 # dev server on purpose, a leak by accident) is not killed. It keeps the job's cap, counts for
 # twice what it holds (up to that cap, since a daemon or server may grow again), and a line
-# before the outcome names it.
+# before the outcome names it. A JVM left behind (a Gradle or Kotlin daemon) keeps the whole
+# reservation: the next build does its work inside it.
 #
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
@@ -80,10 +81,16 @@ exec 9>"$state/lock" || { say "setup: can't open $state/lock; nothing ran"; exit
 flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
 
 # Whether the command of the scope folder $1 has ended. Its pid, not a note left at the end, so
-# a wrapper that was killed changes nothing. No pid on file: not known, so it counts as running.
+# a wrapper that was killed changes nothing. No pid on file: not known, so it counts as running,
+# and so does a scope with a JVM in it.
 ended() {
-  local pid
-  pid=$(cat "$jobs/${1##*/}" 2>/dev/null) && [ -n "$pid" ] && [ -r "$1/cgroup.procs" ] && ! grep -qx "$pid" "$1/cgroup.procs"
+  local pid p c
+  pid=$(cat "$jobs/${1##*/}" 2>/dev/null) && [ -n "$pid" ] && [ -r "$1/cgroup.procs" ] || return 1
+  while read -r p; do
+    [ "$p" = "$pid" ] && return 1
+    read -r c 2>/dev/null < "/proc/$p/comm" && [ "$c" = java ] && return 1
+  done < "$1/cgroup.procs"
+  return 0
 }
 
 running=0 unused=0 behind=0

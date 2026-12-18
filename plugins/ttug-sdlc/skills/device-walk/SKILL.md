@@ -35,7 +35,7 @@ Before a phase that writes anywhere shared, check each write it plans against th
 ## 3. Driving rules
 
 - Tap at coordinates read off a fresh `uiautomator dump`; re-read after every keyboard or screen change. Press-and-hold is `input swipe x y x y 1500`.
-- A walk script stops at its first failed step, and after each step checks for a frozen device: `<adb> -s <serial> shell dumpsys window | grep 'Application Not Responding'` printing anything is a failed step (`…: system` is the device itself). One script ran on for about 10 minutes against a frozen emulator.
+- A walk script stops at its first failed step, and after each step checks for a frozen device: `timeout 10 <adb> -s <serial> shell dumpsys window`, where a timeout or a line with `Application Not Responding` is a failed step (`…: system` is the device itself). One script ran on for about 10 minutes against a frozen emulator.
 - No blind BACK or ESC: either can close a custom tab or sheet.
 - Type with `input text` (spaces as `%s`); never focus-type into a window that could take a keystroke as a command.
 - Secrets travel in process memory only — piped from the password manager, never echoed, logged or written to a file the transcript can see.
