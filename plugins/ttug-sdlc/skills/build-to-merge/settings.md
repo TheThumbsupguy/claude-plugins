@@ -29,12 +29,12 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `Verify:` | 4 | `yarn verify` | a `verify` script, else lint + typecheck + tests |
 | `Check for real (<type>):` | 5 | `Check for real (UI): device walk on staging` | none |
 | `Local only:` | 1 | `phone screens and offline sync (walked on the emulator)`: the types of work that can't finish in a cloud session, each with why, in words the owner can match against a job before starting a session. Keep it where a cloud session reads it: committed, or where the owner's instructions point | none named; a step that needs something only the owner's machine has (What a cloud session has, below) is still local |
-| `Prepare:` | 1 | `the story folder's README, linked from the ticket`: where a prepared job's `## Ready` section is saved | the issue's body, with a `ready` label |
+| `Prepare:` | 1 | `the story folder's README, linked from the ticket`: where a prepared job's `## Ready` section is saved | a comment on the issue, with a `ready` label |
 | `Reviews:` | 6 | `3` | 2 (a repo may set 1, never 0; a call's `reviews <n>` can raise it) |
 | `Code tour:` | 6b | `on` | off |
 | `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |
 | `CI:` | 7 | `wait 5 minutes for checks` | read from workflow files |
-| `Play-test:` | 7 | `bulk`, with `· walk: <skill>` when a skill walks the items first and `· record in <owner>/<repo>` when nothing may be written to the repo played (the owner plays merged changes in bulk with `ttug-sdlc:playtest`; each PR body gets a `Play-test:` line; replaces a fenced step 5 play-test, whose line is removed, along with `ready after the play-test` in `PR:`) | none: a play-test, if any, is a step 5 check the repo names |
+| `Play-test:` | 7 | `bulk`, with `· walk: <skill>` when a skill walks the items first `· record in <owner>/<repo>` when nothing may be written to the repo played, and `· from <sha>` for where the first play-test starts (the owner plays merged changes in bulk with `ttug-sdlc:playtest`; each PR body gets a `Play-test:` line; replaces a fenced step 5 play-test, whose line is removed, along with `ready after the play-test` in `PR:`) | none: a play-test, if any, is a step 5 check the repo names |
 | `Merge:` | 8 | `ask`, `straight after green CI`, or `second approver · fence: <who>` | straight after green CI |
 | `Admin merge:` | 8 | `allowed on <owner>'s word · required checks: validate, audit`, or `default · required checks: …` (the owner's standing word, see `admin-merge.md`) | not allowed |
 | `Record:` | 9 | `follow-ups updated` | none |
