@@ -35,16 +35,16 @@ Read the outcome from its last stderr line starting `ttug-memcap:`, not from the
 - **`exit 137` with `oom_kill 0`:** something else killed it (a timeout, a stopped task), not memory.
 - **`command not found` for ttug-memcap** (exit 127, a message from bash, not one of its own lines): the plugin's SessionStart hook did not put its `scripts/` on the PATH. Nothing ran. Never run the job without it: report it, and say so in the final report.
 
-The reservation ends with the command. A process the command left behind (a Gradle or Kotlin daemon, a dev server) is not killed, since a script may leave one on purpose: it keeps the job's cap and counts for what it holds. A `ttug-memcap: left running: <name> (<pid>)` line before the outcome names each one. Stop those nothing needs, and turn a build daemon off for the job (`--no-daemon`).
+The reservation ends with the command. A process the command left behind (a Gradle or Kotlin daemon, a dev server) is not killed, since a script may leave one on purpose: it keeps the job's cap, counts for twice what it holds (up to that cap, since it may grow again), and may go on writing to the log. A `ttug-memcap: left running: <name> (<pid>)` line before the outcome names each one. Stop those nothing needs, and turn a build daemon off for the job (`--no-daemon`): a later build would reuse it and grow outside its own reservation.
 
 ## A small fix, and a check CI repeats
 
 At the first `no room` for a verify job, leave that job to CI and push, with no retrying, when all of this holds:
 
 - **It passed here:** the same job exited 0 at `<sha>`, an ancestor of HEAD on this branch, with no merge commit since.
-- **CI repeats it:** the same check runs in CI on the PR's head, and the host requires it for a merge.
-- **Only a small fix came after:** `git diff --shortstat <sha> HEAD` reads at most 3 files and 60 lines, added and removed together, tests included. That is everything since `<sha>`, so a second fix adds to the first. None of it is a dependency, a lockfile, build, compiler or CI config, a migration or a generated file.
-- **The rest of step 4 is green at HEAD,** lint and the fix's own tests included.
+- **CI repeats it:** a workflow runs the same check on every PR like this one, and the host requires that check for a merge (`gh api <R>/rules/branches/<default>`, or the branch's protection). Both can be read before the PR is open.
+- **Only a small fix came after:** `git diff --shortstat <sha> HEAD` reads at most 3 files and 60 lines, added and removed together, tests included. That is everything since `<sha>`, so a second fix adds to the first. None of it (`git diff --name-only <sha> HEAD`) is a dependency, a lockfile, build, compiler or CI config, a migration or a generated file.
+- **The rest of step 4 is green at HEAD,** lint and the fix's own tests included. A verify script that runs everything is run in its parts. Those go through `ttug-memcap` too, and only one job is ever left to CI: a second with no room is the retry loop above.
 
 The PR body gets the `Verify:` line (SKILL.md, PR body). The merge needs that CI check's own row to read `success` on the head: `skipped` is not enough here. If it comes back red, this section is used up for the branch: the job passes here before the next push. It never covers a job that failed, was killed or outgrew its cap, and a push hook that runs the job is skipped only where a repo file allows `--no-verify`.
 

@@ -20,8 +20,9 @@
 # swap off, shmem can't be reclaimed). Page cache fills any cap and is given back on demand.
 #
 # A reservation ends with the command, not with its scope: a process the command left behind (a
-# dev server on purpose, a leak by accident) is not killed. It keeps the job's cap and counts
-# for what it holds, and a line before the outcome names it.
+# dev server on purpose, a leak by accident) is not killed. It keeps the job's cap, counts for
+# twice what it holds (up to that cap, since a daemon or server may grow again), and a line
+# before the outcome names it.
 #
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
@@ -85,15 +86,17 @@ ended() {
   pid=$(cat "$jobs/${1##*/}" 2>/dev/null) && [ -n "$pid" ] && [ -r "$1/cgroup.procs" ] && ! grep -qx "$pid" "$1/cgroup.procs"
 }
 
-running=0 unused=0
+running=0 unused=0 behind=0
 cgpath=$(systemctl --user show -p ControlGroup --value "$slice")
 if [ -n "$cgpath" ]; then            # empty while the slice is inactive: no job is running
   for d in /sys/fs/cgroup"$cgpath"/*.scope; do
     [ -e "$d/memory.max" ] || continue
-    ended "$d" && continue           # only leftovers: what they hold is already out of MemAvailable
-    running=$((running + 1))
     m=$(cat "$d/memory.max"); h=$(held "$d")
-    [ "$m" != max ] && [ "$m" -gt "$h" ] && unused=$((unused + m - h))
+    u=0; [ "$m" != max ] && [ "$m" -gt "$h" ] && u=$((m - h))
+    if ended "$d"; then              # only leftovers: room to double, not the job's reservation
+      behind=$((behind + h)); [ "$u" -gt "$h" ] && u=$h
+    else running=$((running + 1)); fi
+    unused=$((unused + u))
   done
 fi
 for j in "$jobs"/*; do               # forget the jobs whose scope is gone
@@ -122,10 +125,11 @@ case $kind in
     want=$(down $((room / 2))); [ "$want" -ge "$floor" ] || want=$floor ;;
 esac
 if [ "$want" -gt "$free" ]; then
+  also=; [ "$behind" -ge $((1 << 20)) ] && also="; processes finished jobs left running hold $((behind >> 20))M (systemctl --user status $slice)"
   if [ "$kind" = over ] && [ "$running" -eq 0 ]; then
-    say "no room: it outgrew $((known >> 20))M last time, and with no other heavy job running only $((free >> 20))M is free; free memory outside heavy jobs, run it elsewhere, or forget its line in $peaks"; exit 75
+    say "no room: it outgrew $((known >> 20))M last time, and with no other heavy job running only $((free >> 20))M is free; free memory outside heavy jobs, run it elsewhere, or forget its line in $peaks$also"; exit 75
   fi
-  say "no room: wants $((want >> 20))M, $((free >> 20))M free after running jobs' reservations and a fifth kept back"; exit 75
+  say "no room: wants $((want >> 20))M, $((free >> 20))M free after running jobs' reservations and a fifth kept back$also"; exit 75
 fi
 
 marker=$state/started.$$; rm -f "$marker"
@@ -164,7 +168,7 @@ for i in 1 2 3 4 5; do
   [ -z "$left" ] && break
   [ "$i" -lt 5 ] && sleep 0.5
 done
-[ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; reserves nothing now, stop it if nothing needs it" >&2
+[ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; stop it if nothing needs it" >&2
 echo "peak_MiB $((peak >> 20))" >> "$log"
 echo "$peak $outgrew" > "$marker"
 echo "ttug-memcap: exit $rc, peak $((peak >> 20))M held ($raw with cache) of $((want >> 20))M reserved, oom_kill ${kills:-unknown}$why" >&2
