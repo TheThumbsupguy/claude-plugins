@@ -1,6 +1,6 @@
 ---
 name: playtest
-description: Runs the owner's bulk play-test of a repo's default branch, off the merge path. It builds and serves one commit, lists every PR merged since the last play-tested commit (the newest `playtested/*` tag), and turns each PR's "Play-test:" line into a checklist issue. It then records the owner's verdict per item, files a linked issue for each failure, and tags the commit played. Use when the owner says "play-test", "let's play main", "what's changed since I last played", or before promoting a build to live.
+description: Runs the owner's bulk play-test of a repo's default branch, off the merge path. It builds and serves one commit, lists every PR merged since the last play-tested commit (the newest `playtested/*` tag), and turns each PR's "Play-test:" line into a checklist issue. It then records the owner's verdict per item, files a linked issue for each failure, and tags the commit played. Use when the owner says "play-test", "let's play main", "walk what's merged", "what's changed since I last played", or before promoting a build to live.
 ---
 
 # Play-test
@@ -9,11 +9,16 @@ The owner plays many merged changes at once, instead of one fenced play-test per
 
 It runs the same in a local or a cloud session. One step differs: nothing a cloud session serves is reachable (`settings.md`, One-instance resources, Play-test), so in step 4 a cloud session asks the owner to play `HEAD_SHA` from a local copy, and the rest goes on. The tag push from a cloud session is unmeasured.
 
+**Two options on the `Play-test:` line:**
+
+- **`record in <owner>/<repo>`** (a team's repo, where the play-test is the owner's alone): the checklist and the failure issues go in that repo, as `<R>` in the issue calls below, and the repo played gets no tag, issue or comment. The checklist's title starts `Play-test <repo played> <short HEAD_SHA>:`. (`<repo played>` is its name, no owner). At the close, on the owner's word (step 6), its body gets `Baseline: <HEAD_SHA>` and `Carried over: <PR links>`. The newest closed checklist for that repo with a `Baseline:` line stands in for the base tag everywhere below, its body for the tag's, and an open one is unfinished. Find it with `gh api --paginate '<R>/issues?state=closed&per_page=100' -q '.[] | select(.pull_request | not) | select(.title | startswith("Play-test <repo played> ")) | select((.body // "") | test("(^|\n)Baseline: ")) | "\(.closed_at) \(.number)"' | sort | tail -1`; its `Baseline:` is `BASE_SHA`. PRs are written as full links. A PR someone else opened (its `user.login` is not the owner's, `gh api user -q .login`) is off the checklist: count those in one line.
+- **`walk: <skill>`** (a phone app: `ttug-sdlc:device-walk`): that skill walks the items before the owner plays (step 4).
+
 Shell variables don't carry from one Bash call to the next. Write the commits from step 1 into the checklist issue, and paste the literal values into every later command. GitHub goes through `gh api` REST, never `gh issue` (GraphQL, which cloud sessions refuse); `<R>` below is `repos/<owner>/<repo>`.
 
 ## 1. The range
 
-Read the repo file (`.claude/build-to-merge.md` on `origin/<default>`). With no `Play-test: bulk` line, say the repo hasn't opted in and ask the owner before going on.
+Read the repo file as build-to-merge's Repo settings does: `.claude/build-to-merge.md` on `origin/<default>`, else untracked on the main checkout's disk, else where the owner's instructions say it is. With no `Play-test: bulk` line, say the repo hasn't opted in and ask the owner before going on.
 
 ```
 git rev-parse --is-shallow-repository      # true: git fetch -q --unshallow origin first
@@ -27,7 +32,7 @@ git rev-parse origin/<default>                              # HEAD_SHA
 A shallow clone lists only part of the range in step 2, with no error, so unshallow it first.
 
 - `HEAD_SHA` is fixed now: it is the commit the owner plays and the one tagged at the end, even if more PRs merge meanwhile.
-- No `playtested/*` tag yet: ask the owner where to start (the last release tag, or a date), and resolve it to a commit: `git rev-parse "<tag>^{commit}"`, or for a date `git rev-list -1 --first-parent --before=<date> origin/<default>`. Never start from the repo's first commit.
+- No `playtested/*` tag yet (or, with `record in`, no closed checklist): start from the commit the repo file names (`from <sha>`), else ask the owner where to start (the last release tag, or a date), and resolve it to a commit: `git rev-parse "<tag>^{commit}"`, or for a date `git rev-list -1 --first-parent --before=<date> origin/<default>`. Never start from the repo's first commit.
 - `BASE_SHA` equals `HEAD_SHA`: nothing new has merged. If the base tag has a `Carried over:` line (step 2), the checklist is just those items; with none, say there's nothing to play and stop.
 
 ## 2. What changed
@@ -56,6 +61,8 @@ gh api --paginate '<R>/issues?state=open&per_page=100' \
   -q '.[] | select(.pull_request | not) | select(.title | test("^Play-test [0-9a-f]{7}:")) | "\(.number) \(.title)"'
 ```
 
+With `record in`, the title test is `startswith("Play-test <repo played> ")` instead.
+
 - One for this short `HEAD_SHA`: resume it, keeping its ticks.
 - One for another commit: its verdicts belong to that build. Ask the owner whether to close it (its untried items carry into this checklist) or to finish it at its own commit instead.
 - None: create one (`gh api <R>/issues -f title='<title>' -F body=@<file>`); edit its body later with `gh api -X PATCH <R>/issues/<n> -F body=@<file>`.
@@ -77,6 +84,8 @@ Give the owner the issue's link. They tick items off from any device, or tell yo
 - Play from another device: the quick tunnel, only on the owner's go, checked as `settings.md`'s Play-test row says. Stop it when the play-test ends.
 - A repo whose play needs a device (a phone app): the build goes on the device the rig names, taken as `ttug-sdlc:device-walk` says (a test phone with the `Phone:` command, so no walk takes it mid-play), and the owner plays it there. The claim lasts as long as this session: keep it open until the verdicts are in, then give the phone back.
 
+- With `walk: <skill>`: run it on the build of `HEAD_SHA`, with the checklist's items as its scope, one row per item. A pass ticks the item with a link to its evidence; a failure is filed as step 5 says, from the walk's evidence in place of the owner's words. A cloud session has no device: it leaves the walk to a local session, and says so. What it can't drive or judge (feel, another kind of phone) stays unticked for the owner, named as theirs.
+
 ## 5. Verdicts
 
 Per item, from the owner's tick or their own words:
@@ -85,13 +94,13 @@ Per item, from the owner's tick or their own words:
 - **Fail:** file an issue in the repo (`gh api <R>/issues -f title=… -F body=@<file>`), in the owner's words. It gives what they did, what happened, the commit played and `Regressed in #<n>` when the item is a PR. Mark the item failed, linking the new issue (`- [ ] ~~#<n> …~~ Failed: #<issue>`). The issue tracks it from here, so a failure doesn't carry over. A failure the owner can't pin to one PR is filed against the commit played.
 - **Not tried:** leave it unticked. It carries over to the next play-test (step 6).
 
-Never tick an item the owner didn't pass.
+Never tick an item that neither the owner nor the named walk passed.
 
 ## 6. Close
 
 When the owner says the play-test is done:
 
-- **Tag the commit played**, append-only, never moved or forced:
+- **Tag the commit played** (with `record in`: no tag, a `Baseline:` line in the checklist's body instead, on the same word from the owner), append-only, never moved or forced:
 
   ```
   git tag -a playtested/<YYYY-MM-DD>-<short HEAD_SHA> <HEAD_SHA> \
@@ -107,4 +116,4 @@ When the owner says the play-test is done:
 
 ## Promoting to live
 
-A repo that releases cuts a release only from a `playtested/*` commit, or names its own rule in its repo file. A repo with no releases treats the newest `playtested/*` tag as its live line.
+A repo that releases cuts a release only from a `playtested/*` commit (with `record in`, the newest closed checklist's `Baseline:` commit), or names its own rule in its repo file. A repo with no releases treats the newest `playtested/*` tag as its live line.
