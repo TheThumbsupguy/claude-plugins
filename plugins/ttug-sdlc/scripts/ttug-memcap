@@ -19,6 +19,12 @@
 # Memory is "held": a cgroup's memory.current less its reclaimable page cache (file - shmem; with
 # swap off, shmem can't be reclaimed). Page cache fills any cap and is given back on demand.
 #
+# A reservation ends with the command, not with its scope: a process the command left behind (a
+# dev server on purpose, a leak by accident) is not killed. It keeps the job's cap, counts for
+# twice what it holds (up to that cap, since a daemon or server may grow again), and a line
+# before the outcome names it. A JVM left behind (a Gradle or Kotlin daemon) keeps the whole
+# reservation: the next build does its work inside it.
+#
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
 # exit 75 or 2 itself.
@@ -52,10 +58,11 @@ fi
 
 slice=ttug-memcap.slice
 state=${XDG_STATE_HOME:-$HOME/.local/state}/ttug-memcap
-mkdir -p "$state" && chmod 700 "$state" || { say "setup: can't make $state; nothing ran"; exit 2; }   # it holds command lines
+mkdir -p "$state/jobs" && chmod 700 "$state" || { say "setup: can't make $state; nothing ran"; exit 2; }   # it holds command lines
 repo=$(git config --get remote.origin.url 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd)
 repo=$(printf '%s' "$repo" | sed -E 's#://[^/@]*@#://#')   # drop any credentials in the URL
 key=$(printf '%s\t%s' "$repo" "$*" | sha256sum | cut -c1-16)
+jobs=$state/jobs         # one file per job scope, holding its command's pid
 peaks=$state/peaks       # lines: <key> <bytes> <held|over> <date> <repo> <command>
 read -r known kind < <(awk -v k="$key" '$1==k {p=$2; t=$3} END {print p+0, (t=="" ? "new" : t)}' "$peaks" 2>/dev/null || echo "0 new")
 
@@ -73,16 +80,35 @@ down() { echo $(( ($1 > 0 ? $1 : 0) / step * step )); }
 exec 9>"$state/lock" || { say "setup: can't open $state/lock; nothing ran"; exit 2; }
 flock -w 30 9 || { say "no room: lock busy for 30s"; exit 75; }
 
-running=0 unused=0
+# Whether the command of the scope folder $1 has ended. Its pid, not a note left at the end, so
+# a wrapper that was killed changes nothing. No pid on file: not known, so it counts as running,
+# and so does a scope with a JVM in it.
+ended() {
+  local pid p c
+  pid=$(cat "$jobs/${1##*/}" 2>/dev/null) && [ -n "$pid" ] && [ -r "$1/cgroup.procs" ] || return 1
+  while read -r p; do
+    [ "$p" = "$pid" ] && return 1
+    read -r c 2>/dev/null < "/proc/$p/comm" && [ "$c" = java ] && return 1
+  done < "$1/cgroup.procs"
+  return 0
+}
+
+running=0 unused=0 behind=0
 cgpath=$(systemctl --user show -p ControlGroup --value "$slice")
 if [ -n "$cgpath" ]; then            # empty while the slice is inactive: no job is running
   for d in /sys/fs/cgroup"$cgpath"/*.scope; do
     [ -e "$d/memory.max" ] || continue
-    running=$((running + 1))
     m=$(cat "$d/memory.max"); h=$(held "$d")
-    [ "$m" != max ] && [ "$m" -gt "$h" ] && unused=$((unused + m - h))
+    u=0; [ "$m" != max ] && [ "$m" -gt "$h" ] && u=$((m - h))
+    if ended "$d"; then              # only leftovers: room to double, not the job's reservation
+      behind=$((behind + h)); [ "$u" -gt "$h" ] && u=$h
+    else running=$((running + 1)); fi
+    unused=$((unused + u))
   done
 fi
+for j in "$jobs"/*; do               # forget the jobs whose scope is gone
+  [ -e "$j" ] && [ ! -e /sys/fs/cgroup"$cgpath/${j##*/}" ] && rm -f "$j"
+done
 total=$(meminfo MemTotal)
 room=$(( $(meminfo MemAvailable) - unused - total / 5 ))   # what a new job may grow into
 # A memory limit set above the user manager (a limited user slice) bounds every job too.
@@ -106,17 +132,18 @@ case $kind in
     want=$(down $((room / 2))); [ "$want" -ge "$floor" ] || want=$floor ;;
 esac
 if [ "$want" -gt "$free" ]; then
+  also=; [ "$behind" -ge $((1 << 20)) ] && also="; processes finished jobs left running hold $((behind >> 20))M (systemctl --user status $slice)"
   if [ "$kind" = over ] && [ "$running" -eq 0 ]; then
-    say "no room: it outgrew $((known >> 20))M last time, and with no other heavy job running only $((free >> 20))M is free; free memory outside heavy jobs, run it elsewhere, or forget its line in $peaks"; exit 75
+    say "no room: it outgrew $((known >> 20))M last time, and with no other heavy job running only $((free >> 20))M is free; free memory outside heavy jobs, run it elsewhere, or forget its line in $peaks$also"; exit 75
   fi
-  say "no room: wants $((want >> 20))M, $((free >> 20))M free after running jobs' reservations and a fifth kept back"; exit 75
+  say "no room: wants $((want >> 20))M, $((free >> 20))M free after running jobs' reservations and a fifth kept back$also"; exit 75
 fi
 
 marker=$state/started.$$; rm -f "$marker"
 # OOMPolicy=continue: an out-of-memory kill takes only the process, so the wrapper still reports.
 systemd-run --user --scope -q --slice="$slice" -p MemoryMax="$want" -p MemorySwapMax=0 -p OOMPolicy=continue \
   bash -c 'exec 9>&-
-want=$1 log=$2 marker=$3; shift 3
+want=$1 log=$2 marker=$3 jobs=$4; shift 4
 cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)
 if [ "$(cat "$cg/memory.max" 2>/dev/null)" != "$want" ]; then
   echo "ttug-memcap: setup: the job scope has no memory cap (is the memory controller delegated to the user manager?)" >&2; exit 2
@@ -124,6 +151,7 @@ fi
 : > "$marker"
 held() { awk -v cur="$(cat "$cg/memory.current" 2>/dev/null || echo 0)" '\''$1=="file"{f=$2} $1=="shmem"{s=$2} END{h=cur-f+s; print (h>0?h:0)}'\'' "$cg/memory.stat" 2>/dev/null || echo 0; }
 "$@" > "$log" 2>&1 & job=$!
+echo "$job" > "$jobs/${cg##*/}"
 peak=$(held)
 while kill -0 "$job" 2>/dev/null; do h=$(held); [ "$h" -gt "$peak" ] && peak=$h; sleep 1; done
 wait "$job"; rc=$?
@@ -138,10 +166,20 @@ if [ "${kills:-0}" -gt 0 ]; then
 elif [ "$rc" -ne 0 ] && [ $((peak * 10)) -ge $((want * 9)) ]; then
   outgrew=1; why=": it failed holding 90% of its cap or more; the next run gets more"
 fi
+# What the command left running, after up to 2s for what is only on its way out.
+for i in 1 2 3 4 5; do
+  left=
+  while read -r p; do
+    [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" && left="$left, $c ($p)"
+  done < "$cg/cgroup.procs"
+  [ -z "$left" ] && break
+  [ "$i" -lt 5 ] && sleep 0.5
+done
+[ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; stop it if nothing needs it" >&2
 echo "peak_MiB $((peak >> 20))" >> "$log"
 echo "$peak $outgrew" > "$marker"
 echo "ttug-memcap: exit $rc, peak $((peak >> 20))M held ($raw with cache) of $((want >> 20))M reserved, oom_kill ${kills:-unknown}$why" >&2
-exit $rc' ttug-memcap "$want" "$log" "$marker" "$@" &
+exit $rc' ttug-memcap "$want" "$log" "$marker" "$jobs" "$@" &
 run=$!
 while kill -0 "$run" 2>/dev/null && [ ! -e "$marker" ]; do sleep 0.1; done
 exec 9>&-                            # the scope exists (or never will): release the lock
