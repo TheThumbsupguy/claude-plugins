@@ -23,7 +23,9 @@
 # dev server on purpose, a leak by accident) is not killed. It keeps the job's cap, counts for
 # twice what it holds (up to that cap, since a daemon or server may grow again), and a line
 # before the outcome names it. A JVM left behind (a Gradle or Kotlin daemon) keeps the whole
-# reservation: the next build does its work inside it.
+# reservation: the next build does its work inside it. Only a job that failed on a memory kill has
+# its leftovers stopped, unless a JVM is among them: the kill took the process that would have
+# stopped them.
 #
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
@@ -166,15 +168,28 @@ if [ "${kills:-0}" -gt 0 ]; then
 elif [ "$rc" -ne 0 ] && [ $((peak * 10)) -ge $((want * 9)) ]; then
   outgrew=1; why=": it failed holding 90% of its cap or more; the next run gets more"
 fi
-# What the command left running, after up to 2s for what is only on its way out.
-for i in 1 2 3 4 5; do
-  left=
+# What the command left running, after up to 2.5s for what is only on its way out. A job that
+# failed on a memory kill: from the second look on, stop it all (TERM twice, then KILL twice),
+# unless a JVM is in there: another job may be building in it, with its helpers.
+broken=0; [ "${kills:-0}" -gt 0 ] && [ "$rc" -ne 0 ] && broken=1
+declare -A sent
+for i in 1 2 3 4 5 6; do
+  sig=
+  [ "$broken" = 1 ] && case $i in 2|3) sig=-TERM ;; 4|5) sig=-KILL ;; esac
+  left= jvm=0; declare -A now=()
   while read -r p; do
-    [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" && left="$left, $c ($p)"
+    [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" || continue
+    left="$left, $c ($p)"; now[$p]=$c; [ "$c" = java ] && jvm=1
   done < "$cg/cgroup.procs"
   [ -z "$left" ] && break
-  [ "$i" -lt 5 ] && sleep 0.5
+  if [ -n "$sig" ] && [ "$jvm" = 0 ]; then
+    for p in "${!now[@]}"; do kill "$sig" "$p" 2>/dev/null && sent[$p]=${now[$p]}; done
+  fi
+  [ "$i" -lt 6 ] && sleep 0.5
 done
+stopped=
+for p in "${!sent[@]}"; do case "$left," in *" ($p),"*) ;; *) stopped="$stopped, ${sent[$p]} ($p)" ;; esac; done
+[ -n "$stopped" ] && echo "ttug-memcap: stopped what the memory kill left: ${stopped#, }" >&2
 [ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; stop it if nothing needs it" >&2
 echo "peak_MiB $((peak >> 20))" >> "$log"
 echo "$peak $outgrew" > "$marker"
