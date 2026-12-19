@@ -23,7 +23,8 @@
 # dev server on purpose, a leak by accident) is not killed. It keeps the job's cap, counts for
 # twice what it holds (up to that cap, since a daemon or server may grow again), and a line
 # before the outcome names it. A JVM left behind (a Gradle or Kotlin daemon) keeps the whole
-# reservation: the next build does its work inside it.
+# reservation: the next build does its work inside it. Only a job that failed on a memory kill has
+# its leftovers stopped: the kill took the process that would have stopped them.
 #
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
@@ -166,15 +167,22 @@ if [ "${kills:-0}" -gt 0 ]; then
 elif [ "$rc" -ne 0 ] && [ $((peak * 10)) -ge $((want * 9)) ]; then
   outgrew=1; why=": it failed holding 90% of its cap or more; the next run gets more"
 fi
-# What the command left running, after up to 2s for what is only on its way out.
+# What the command left running, after up to 2s for what is only on its way out. A job that failed
+# on a memory kill: stop it, with a KILL for what is still there after 1s.
+broken=0; [ "${kills:-0}" -gt 0 ] && [ "$rc" -ne 0 ] && broken=1
+stopped=
 for i in 1 2 3 4 5; do
   left=
   while read -r p; do
-    [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" && left="$left, $c ($p)"
+    [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" || continue
+    left="$left, $c ($p)"
+    [ "$broken" = 1 ] && kill "$([ "$i" -lt 3 ] && echo -TERM || echo -KILL)" "$p" 2>/dev/null
   done < "$cg/cgroup.procs"
+  [ "$broken" = 1 ] && [ "$i" = 1 ] && stopped=$left
   [ -z "$left" ] && break
   [ "$i" -lt 5 ] && sleep 0.5
 done
+[ -n "$stopped" ] && echo "ttug-memcap: stopped what the memory kill left: ${stopped#, }" >&2
 [ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; stop it if nothing needs it" >&2
 echo "peak_MiB $((peak >> 20))" >> "$log"
 echo "$peak $outgrew" > "$marker"
