@@ -24,7 +24,7 @@
 # twice what it holds (up to that cap, since a daemon or server may grow again), and a line
 # before the outcome names it. A JVM left behind (a Gradle or Kotlin daemon) keeps the whole
 # reservation: the next build does its work inside it. Only a job that failed on a memory kill has
-# its leftovers stopped: the kill took the process that would have stopped them.
+# its leftovers stopped, JVMs aside: the kill took the process that would have stopped them.
 #
 # The command's output goes to <log>; under a cap, then "peak_MiB <n>". The outcome is the last
 # stderr line starting "ttug-memcap:": read it, not the exit code alone, since the command may
@@ -167,20 +167,24 @@ if [ "${kills:-0}" -gt 0 ]; then
 elif [ "$rc" -ne 0 ] && [ $((peak * 10)) -ge $((want * 9)) ]; then
   outgrew=1; why=": it failed holding 90% of its cap or more; the next run gets more"
 fi
-# What the command left running, after up to 2s for what is only on its way out. A job that failed
-# on a memory kill: stop it, with a KILL for what is still there after 1s.
+# What the command left running, after up to 2.5s for what is only on its way out. A job that
+# failed on a memory kill: from the second look on, stop it (TERM twice, then KILL), except a JVM,
+# which another job may be building in.
 broken=0; [ "${kills:-0}" -gt 0 ] && [ "$rc" -ne 0 ] && broken=1
 stopped=
-for i in 1 2 3 4 5; do
+for i in 1 2 3 4 5 6; do
+  sig=
+  [ "$broken" = 1 ] && case $i in 2|3) sig=-TERM ;; 4|5) sig=-KILL ;; esac
   left=
   while read -r p; do
     [ "$p" != $$ ] && read -r c 2>/dev/null < "/proc/$p/comm" || continue
     left="$left, $c ($p)"
-    [ "$broken" = 1 ] && kill "$([ "$i" -lt 3 ] && echo -TERM || echo -KILL)" "$p" 2>/dev/null
+    [ -n "$sig" ] && [ "$c" != java ] || continue
+    kill "$sig" "$p" 2>/dev/null
+    case "$stopped," in *" ($p),"*) ;; *) stopped="$stopped, $c ($p)" ;; esac
   done < "$cg/cgroup.procs"
-  [ "$broken" = 1 ] && [ "$i" = 1 ] && stopped=$left
   [ -z "$left" ] && break
-  [ "$i" -lt 5 ] && sleep 0.5
+  [ "$i" -lt 6 ] && sleep 0.5
 done
 [ -n "$stopped" ] && echo "ttug-memcap: stopped what the memory kill left: ${stopped#, }" >&2
 [ -n "$left" ] && echo "ttug-memcap: left running: ${left#, }; stop it if nothing needs it" >&2
