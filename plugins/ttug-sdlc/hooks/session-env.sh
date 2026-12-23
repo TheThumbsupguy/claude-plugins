@@ -5,11 +5,15 @@
 #
 # Bash runs CLAUDE_ENV_FILE before every command, and this hook runs again on resume and
 # compact, so the line adds the directory only when PATH lacks it.
-if [ -z "${CLAUDE_ENV_FILE:-}" ] || [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
-  # On stdout, so the session reads it at start rather than at its first heavy job.
-  echo "ttug-sdlc: no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT, so ttug-memcap is not on the PATH: report it before any heavy job, never run one without it."
+off() {   # on stdout, so the session reads it at start rather than at its first heavy job
+  echo "ttug-sdlc: $1, so ttug-memcap is not on the PATH: report it before any heavy job, never run one without it."
   exit 0
-fi
-q=$(printf %q "$CLAUDE_PLUGIN_ROOT/scripts")
+}
+[ -n "${CLAUDE_ENV_FILE:-}" ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || off "no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT"
+dir=$CLAUDE_PLUGIN_ROOT/scripts
+# On Windows the root is C:/…, which bash would split at the colon in PATH (#76).
+if command -v cygpath >/dev/null; then dir=$(cygpath -u "$dir") || dir=; fi
+case $dir in ''|*:*) off "PATH can't hold $CLAUDE_PLUGIN_ROOT/scripts" ;; esac
+q=$(printf %q "$dir")
 printf 'case ":$PATH:" in *:%s:*) ;; *) export PATH=%s:"$PATH" ;; esac\n' "$q" "$q" >>"$CLAUDE_ENV_FILE"
 exit 0
