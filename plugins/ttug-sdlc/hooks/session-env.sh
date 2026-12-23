@@ -10,6 +10,9 @@ if [ -z "${CLAUDE_ENV_FILE:-}" ] || [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   echo "ttug-sdlc: no CLAUDE_ENV_FILE or CLAUDE_PLUGIN_ROOT, so ttug-memcap is not on the PATH: report it before any heavy job, never run one without it."
   exit 0
 fi
-q=$(printf %q "$CLAUDE_PLUGIN_ROOT/scripts")
+dir=$CLAUDE_PLUGIN_ROOT/scripts
+# On Windows the root is C:/…, which bash would split at the colon in PATH (#76).
+command -v cygpath >/dev/null && dir=$(cygpath -u "$dir")
+q=$(printf %q "$dir")
 printf 'case ":$PATH:" in *:%s:*) ;; *) export PATH=%s:"$PATH" ;; esac\n' "$q" "$q" >>"$CLAUDE_ENV_FILE"
 exit 0
