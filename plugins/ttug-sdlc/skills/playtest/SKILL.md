@@ -14,7 +14,7 @@ It runs the same in a local or a cloud session. One step differs: nothing a clou
 - **`record in <owner>/<repo>`** (a team's repo, where the play-test is the owner's alone): the checklist and the failure issues go in that repo, as `<R>` in the issue calls below, and the repo played gets no tag, issue or comment. The checklist's title starts `Play-test <repo played> <short HEAD_SHA>:`. (`<repo played>` is its name, no owner). At the close, on the owner's word (step 6), its body gets `Baseline: <HEAD_SHA>` and `Carried over: <PR links>`. The newest closed checklist for that repo with a `Baseline:` line stands in for the base tag everywhere below, its body for the tag's, and an open one is unfinished. Find it with `gh api --paginate '<R>/issues?state=closed&per_page=100' -q '.[] | select(.pull_request | not) | select(.title | startswith("Play-test <repo played> ")) | select((.body // "") | test("(^|\n)Baseline: ")) | "\(.closed_at) \(.number)"' | sort | tail -1`; its `Baseline:` is `BASE_SHA`. PRs are written as full links. A PR someone else opened (its `user.login` is not the owner's, `gh api user -q .login`) is off the checklist: count those in one line.
 - **`walk: <skill>`** (a phone app: `ttug-sdlc:device-walk`): that skill walks the items before the owner plays (step 4).
 
-Shell variables don't carry from one Bash call to the next. Write the commits from step 1 into the checklist issue, and paste the literal values into every later command. GitHub goes through `gh api` REST, never `gh issue` (GraphQL, which cloud sessions refuse); `<R>` below is `repos/<owner>/<repo>`.
+Shell variables don't carry from one Bash call to the next. Write the commits from step 1 into the checklist issue, and paste the literal values into every later command. GitHub goes through `gh api` REST, never `gh issue` (GraphQL, which cloud sessions refuse); `<R>` below is `repos/<owner>/<repo>`. In the owner's own repo, without `record in`, issues get a type and status when created: the checklist `-f type=Task -f status='In progress'`, a failure `-f type=Bug -f status=Backlog` (a refused one: Issues, in build-to-merge's GitHub calls). With `record in`, or in a team's repo: neither.
 
 ## 1. The range
 
@@ -65,7 +65,7 @@ With `record in`, the title test is `startswith("Play-test <repo played> ")` ins
 
 - One for this short `HEAD_SHA`: resume it, keeping its ticks.
 - One for another commit: its verdicts belong to that build. Ask the owner whether to close it (its untried items carry into this checklist) or to finish it at its own commit instead.
-- None: create one (`gh api <R>/issues -f title='<title>' -F body=@<file>`); edit its body later with `gh api -X PATCH <R>/issues/<n> -F body=@<file>`.
+- None: create one (`gh api <R>/issues -f title='<title>' -F body=@<file>`, with the type and status above where they apply); edit its body later with `gh api -X PATCH <R>/issues/<n> -F body=@<file>`.
 
 
 - **Title:** `Play-test <short HEAD_SHA>: <n> changes since <base tag or start commit>`, where `<n>` counts PRs and `none` commits
@@ -91,7 +91,7 @@ Give the owner the issue's link. They tick items off from any device, or tell yo
 Per item, from the owner's tick or their own words:
 
 - **Pass:** tick it.
-- **Fail:** file an issue in the repo (`gh api <R>/issues -f title=… -F body=@<file>`), in the owner's words. It gives what they did, what happened, the commit played and `Regressed in #<n>` when the item is a PR. Mark the item failed, linking the new issue (`- [ ] ~~#<n> …~~ Failed: #<issue>`). The issue tracks it from here, so a failure doesn't carry over. A failure the owner can't pin to one PR is filed against the commit played.
+- **Fail:** file an issue in the repo (`gh api <R>/issues -f title=… -F body=@<file>`, as type Bug where types apply, above), in the owner's words. It gives what they did, what happened, the commit played and `Regressed in #<n>` when the item is a PR. Mark the item failed, linking the new issue (`- [ ] ~~#<n> …~~ Failed: #<issue>`). The issue tracks it from here, so a failure doesn't carry over. A failure the owner can't pin to one PR is filed against the commit played.
 - **Not tried:** leave it unticked. It carries over to the next play-test (step 6).
 
 Never tick an item that neither the owner nor the named walk passed.
