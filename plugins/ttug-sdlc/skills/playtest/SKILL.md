@@ -65,7 +65,7 @@ With `record in`, the title test is `startswith("Play-test <repo played> ")` ins
 
 - One for this short `HEAD_SHA`: resume it, keeping its ticks.
 - One for another commit: its verdicts belong to that build. Ask the owner whether to close it (its untried items carry into this checklist) or to finish it at its own commit instead.
-- None: create one (`gh api <R>/issues -f title='<title>' -F body=@<file>`); edit its body later with `gh api -X PATCH <R>/issues/<n> -F body=@<file>`.
+- None: create one (`gh api <R>/issues -f title='<title>' -F body=@<file>`, with the type and status above where they apply); edit its body later with `gh api -X PATCH <R>/issues/<n> -F body=@<file>`.
 
 
 - **Title:** `Play-test <short HEAD_SHA>: <n> changes since <base tag or start commit>`, where `<n>` counts PRs and `none` commits
