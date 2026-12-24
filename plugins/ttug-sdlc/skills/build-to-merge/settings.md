@@ -22,10 +22,10 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 
 | Key | Step | Example | Default |
 | :-- | :-- | :-- | :-- |
-| `Scope:` | 1 | `a GitHub issue with a label` | an issue, or the owner's own words |
+| `Scope:` | 1 | `a Linear ticket` | an issue, or the owner's own words |
 | `Mockups:` | 1b | `on · 960×540 · canvas saved to <path>` | off |
-| `Worktree:` | 2 | `~/dev/<repo>-wt-<name>, branch feat/<slug>` | in-repo `.claude/worktrees/<name>` |
-| `Build:` | 3 | `spec and code commits separate` | the repo's own commit style |
+| `Worktree:` | 2 | `~/dev/<repo>-wt-<name>, branch feat/<slug>` | in-repo `.claude/worktrees/<name>`; the branch as SKILL.md's Names says |
+| `Build:` | 3 | `spec and code commits separate` | commits as SKILL.md's Names says |
 | `Verify:` | 4 | `yarn verify` | a `verify` script, else lint + typecheck + tests |
 | `Check for real (<type>):` | 5 | `Check for real (UI): device walk on staging` | none |
 | `Local only:` | 1 | `phone screens and offline sync (walked on the emulator)`: the types of work that can't finish in a cloud session, each with why, in words the owner can match against a job before starting a session. Keep it where a cloud session reads it: committed, or where the owner's instructions point | none named; a step that needs something only the owner's machine has (What a cloud session has, below) is still local |
