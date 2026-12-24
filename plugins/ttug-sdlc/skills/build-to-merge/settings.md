@@ -29,7 +29,7 @@ Every ttug-sdlc skill reads its settings from these files; this is the one list 
 | `Verify:` | 4 | `yarn verify` | a `verify` script, else lint + typecheck + tests |
 | `Check for real (<type>):` | 5 | `Check for real (UI): device walk on staging` | none |
 | `Local only:` | 1 | `phone screens and offline sync (walked on the emulator)`: the types of work that can't finish in a cloud session, each with why, in words the owner can match against a job before starting a session. Keep it where a cloud session reads it: committed, or where the owner's instructions point | none named; a step that needs something only the owner's machine has (What a cloud session has, below) is still local |
-| `Prepare:` | 1 | `the story folder's README, linked from the ticket`: where a prepared job's `## Ready` section is saved | a comment on the issue, with a `ready` label |
+| `Prepare:` | 1 | `the story folder's README, linked from the ticket`: where a prepared job's `## Ready` section is saved | a comment on the issue, with the status `Todo` (a `ready` label where a status can't be set) |
 | `Reviews:` | 6 | `3` | 2 (a repo may set 1, never 0; a call's `reviews <n>` can raise it) |
 | `Code tour:` | 6b | `on` | off |
 | `PR:` | 7 | `draft`, or `draft · ready after the play-test` | ready for review; a draft is marked ready once the body is right |

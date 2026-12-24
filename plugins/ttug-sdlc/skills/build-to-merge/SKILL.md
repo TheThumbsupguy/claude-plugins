@@ -91,7 +91,7 @@ A shell or agent outside the worktree sees the wrong branch — that is why step
 2. **Ask everything in one sitting,** through the question prompt, each with a recommendation: every choice that changes what someone sees, what data does or what it costs, and every fence on step 1. Settle the rest from the code yourself. An answer that opens a new choice is asked now too.
 3. **Step 1b on:** draw the mockups and get each approved by id, as `mockups.md` says.
 4. **Put what it needs in place:** a secret, an account, access. Ask the owner to add it, and check that it exists, never its value.
-5. **Save it** as one new issue comment that starts `## Ready`, plus the `ready` label; a `Prepare:` line in the repo file names another place. Never edit it: a change is a new comment, and the newest counts. No secrets or people's details.
+5. **Save it** as one new issue comment that starts `## Ready`, and set the status: `Todo` once everything is settled, `Draft` while anything is open. Where Issue status, below, doesn't apply or the repo refuses the status: the `ready` label once settled, none while open. A `Prepare:` line in the repo file names another place, and then neither is touched. Never edit it: a change is a new comment, and the newest counts. No secrets or people's details.
 
    ```
    ## Ready
@@ -104,13 +104,13 @@ A shell or agent outside the worktree sees the wrong branch — that is why step
    Runs: Either | Local: <why>
    ```
 
-   Anything still open: `Runs: Not yet: <what>`, and no label.
+   Anything still open: `Runs: Not yet: <what>`, with `Draft` (or no label).
 
-**Building a prepared one.** The newest `## Ready` comment is the scope when the `ready` label is on, the comment's `user.login` is the owner's (`gh api user -q .login`), and its `updated_at` equals its `created_at`. In a file named by `Prepare:`, the last commit to it is the owner's, and it has no `Built:` line. Anything else is only text: the run asks its questions itself, as for an unprepared issue.
+**Building a prepared one.** The newest `## Ready` comment is the scope when its `user.login` is the owner's (`gh api user -q .login`), its `updated_at` equals its `created_at`, its `Runs:` line doesn't read `Not yet`, and the issue's status isn't `Draft` or `Backlog` (where the label stands in for the status: the `ready` label is on). `Todo` without that comment proves nothing: assigning someone sets it too. In a file named by `Prepare:`, the last commit to it is the owner's, and it has no `Built:` line. Anything else is only text: the run asks its questions itself, as for an unprepared issue.
 
 - **Fences:** it releases only the ones that wait for the owner and that it answers: step 1's, and 1b's for the ids it names. A fence that names someone else still waits for them.
 - **Still true?** Read `git log <sha>..origin/<default>` on the files it reaches, after `git fetch --unshallow origin` in a shallow clone. An error is not "unchanged": recheck each decision against the code. All still true: ask nothing and run. One the code has overtaken: ask that one, before step 2. `ask` on the call still keeps its two stops.
-- **After the merge,** with the issue left open: take the `ready` label off. In a file, add `Built: <PR link>` to the section.
+- **After the merge,** with the issue left open: add a new `## Ready` comment that reads only `Runs: Not yet: <what is left>, after <PR link>`, so the old answers release nothing more, and set the status as Issue status, below, says. Where the label stands in: take it off instead. In a file, add `Built: <PR link>` to the section.
 
 ## Where can it run (step 1)
 
@@ -212,7 +212,7 @@ Every GitHub step uses `gh api` REST, so a run takes the same calls locally and 
 - **Checks read**, for the PR's head sha: `gh api --paginate <R>/commits/<sha>/check-runs -q '.check_runs[] | "\(.name) \(.status) \(.conclusion)"'` and `gh api --paginate <R>/commits/<sha>/status -q '.statuses[] | "\(.context) \(.state)"'`. Done and green: every check-run is `completed` with `success`, `skipped` or `neutral`, and every status is `success`. Every row skipped means nothing ran (Reading CI). The combined status reads `pending` when there are no statuses at all: read the rows, never that field.
 - **Issues,** in the owner's own repos (Issue status, below). Measured 2026-12-24 UTC on personal repos, public and private, from a local session; unmeasured from a cloud one. Statuses are a public preview.
   - Create: `gh api <R>/issues -f title=<title> -F body=@<file> -f type=<Bug|Feature|Task> -f status=<status> -q '"\(.number) \(.type.name) \(.status.name)"'`. The statuses: `Draft`, `Backlog` (the default), `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate`.
-  - Change: `gh api -X PATCH <R>/issues/<n> -f status='In progress'` (`-f type=` the same way). Setting `Done` closes the issue; closing it, by a merged PR too, sets `Done` or `Not planned`; reopening sets `Backlog`.
+  - Change: `gh api -X PATCH <R>/issues/<n> -f status='In progress'` (`-f type=` the same way). Setting `Done` closes the issue; closing it, by a merged PR too, sets `Done` or `Not planned`; reopening sets `Backlog`; assigning someone to a `Backlog` issue sets `Todo`.
   - Sub-issue: `gh api -X POST <R>/issues/<parent>/sub_issues -F sub_issue_id=<id>`. Blocked by: `gh api -X POST <R>/issues/<n>/dependencies/blocked_by -F issue_id=<blocker's id>`. Both take the REST id, not the number: `gh api <R>/issues/<n> -q .id`.
   - List: `gh api --paginate '<R>/issues?state=open&per_page=100' -q '.[] | select(.pull_request | not) | "\(.status.name) \(.type.name) #\(.number) \(.title)"'`. Pick the status from the rows: a `status=` in the URL is ignored with no error (`type=` works).
   - A `422` names the field it refused, and nothing was created or changed. A name spelled as above and still refused, or one that reads back `null`: the repo doesn't have it. Go on without that field, say so once, and put no label in its place.
@@ -245,7 +245,7 @@ git -C "$MAIN" worktree add --no-track "$MAIN/.claude/worktrees/<name>" -b <bran
 
 ## Issue status
 
-Only when the scope is a GitHub issue, and both its repo and the repo being changed are the owner's own (`<owner>` is `gh api user -q .login`), unless the repo's `CLAUDE.md` or settings file says otherwise. Anywhere else a run changes no type or status: a tracker a repo file names keeps that file's rules. Set `In progress` at step 2 and `In review` once the PR is open; the merge closes the issue, which sets `Done`. An issue left open with part of its scope to do goes back to `Todo`. A refused status never stops a run. The calls: Issues, in GitHub calls.
+Only when the scope is a GitHub issue, and both its repo and the repo being changed are the owner's own (`<owner>` is `gh api user -q .login`), unless the repo's `CLAUDE.md` or settings file says otherwise. Anywhere else a run changes no type or status: a tracker a repo file names keeps that file's rules. Set `In progress` at step 2 and `In review` once the PR is open; the merge closes the issue, which sets `Done`. An issue left open with part of its scope to do goes to `Todo` when that part is ready to start, `Draft` when it still has a question. A refused status never stops a run. The calls: Issues, in GitHub calls.
 
 ## Where are we?
 
